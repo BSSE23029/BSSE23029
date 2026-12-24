@@ -10,7 +10,7 @@
   <a href="https://www.linkedin.com/in/mukarram-raza">LinkedIn</a> ·
   <a href="https://scholar.google.com/citations?user=0gtxh8EAAAAJ&amp;hl=en">Google Scholar</a> ·
   <a href="mailto:contact.raza.dev@gmail.com">Email</a> ·
-  Discord: mukarram.raza
+  <a href="https://discord.com/users/764126578971246612">Discord</a>
   <br>
   <b>Work:</b>
   <a href="https://github.com/BSSE23029/chess-go">Chess-Go</a> ·
@@ -24,7 +24,7 @@
 
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/activity-dark.svg">
-  <img src="assets/activity-light.svg" alt="3,553 GitHub contributions in the past year, by week, language and hour" width="100%">
+  <img src="assets/activity-light.svg" alt="3,554 GitHub contributions in the past year, by week, language and hour" width="100%">
 </picture></p>
 
 <p align="center"><picture>
