@@ -301,7 +301,7 @@ def uptime(today):
 
 
 def about(d):
-    return [("Role", d["role"]), ("Focus", "Systems and backend, some ML"), ("OS", "macOS, Linux"),
+    return [("Role", d["role"]), ("Focus", "Learning systems, backend and ML"), ("OS", "macOS, Linux"),
             ("Uptime", uptime(dt.datetime.now(TZ).date())), ("IDE", " ".join(["VS Code", d["vscode"]]).strip()),
             ("Hobbies.Software", "Go that plays chess, RISC-V for fun")]
 
