@@ -1,0 +1,26 @@
+name: Refresh profile cards
+
+on:
+  schedule:
+    - cron: "10 19 * * *" # 00:10 in UTC+5
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/build.py
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Commit if the cards changed
+        run: |
+          git diff --quiet -- assets README.md && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qm "Refresh profile cards" -- assets README.md
+          git push -q
