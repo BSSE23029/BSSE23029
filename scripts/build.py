@@ -300,7 +300,7 @@ def uptime(today):
 
 
 def about(d):
-    return [("Role", d["role"]), ("Degree", "BS Software Engineering"), ("Focus", "Systems + ML"), ("OS", "macOS, Linux"),
+    return [("Role", d["role"]), ("Focus", "Systems + ML + backend + apps"), ("OS", "macOS, Linux"),
             ("Uptime", uptime(dt.datetime.now(TZ).date())), ("IDE", " ".join(["VS Code", d["vscode"]]).strip()),
             ("Hobbies.Software", "Chess engines, packet sniffing"), ("Discord", "mukarram.raza")]
 
@@ -319,13 +319,13 @@ def profile(d, c):
     out += heading(x, 46, 595, NAME, c)
     for i, (k, v) in enumerate(about(d)):
         out += leader(x, 67 + i * 21, k, v, c, 595)
-    out += heading(x, 256, 595, "What I build", c)
+    out += heading(x, 235, 595, "What I build", c)
     for i, (area, claim) in enumerate(d["craft"]):
-        out += leader(x, 277 + i * 21, area, claim, c, 595)
-    out += heading(x, 424, 595, "Projects", c)
+        out += leader(x, 256 + i * 21, area, claim, c, 595)
+    out += heading(x, 403, 595, "Projects", c)
     for i, (name, desc, _) in enumerate(d["projects"]):
-        out += leader(x, 445 + i * 21, name, shorten(desc, 62 - len(name) - 6), c, 595)
-    return card(561, NAME, out, c)
+        out += leader(x, 424 + i * 21, name, shorten(desc, 62 - len(name) - 6), c, 595)
+    return card(540, NAME, out, c)
 
 
 def readme(d):
