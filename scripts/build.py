@@ -28,6 +28,7 @@ THEMES = {
 CSS = ("@keyframes on{from{opacity:0}}@keyframes wipe{from{transform:scaleX(1)}}@keyframes grow{from{transform:scaleY(0)}}@keyframes blink{50%{opacity:0}}"
        ".on{animation:on .01s both}.wipe{transform-box:fill-box;transform-origin:100% 50%;transform:scaleX(0);animation:wipe both}"
        ".grow{transform-box:fill-box;transform-origin:50% 100%;animation:grow .7s cubic-bezier(.2,.8,.2,1) both}.blink{animation:blink 1.1s steps(1) infinite}"
+       "@keyframes off{from{opacity:1}}.off{opacity:0;animation:off .01s both}"
        ".twinkle{animation:twinkle 4s ease-in-out infinite}@keyframes twinkle{50%{opacity:.15}}"
        "@media(prefers-reduced-motion:reduce){*{animation:none!important}}")
 # Hand-written: words and facts about me that no API knows. Everything that can change by itself is fetched.
@@ -285,7 +286,7 @@ def result(s, x, y, d, columns, sizes, gap):
 
 
 def activity(d, c):
-    s = Session(c, 16, 9.8)
+    s = Session(c, 16, 9.8, .03)
     s.prompt(40, 46)
     s.type(114, 46, "SELECT * FROM past_year;")
     result(s, 40, 76, d, (48, 212, 356, 490), (15, 34), 16)
@@ -309,19 +310,30 @@ def sql(line, c):
     return [(w, c["kw"] if w in ("SELECT", "FROM") else c["fn"] if w == "count" else c["ink"]) for w in re.findall(r"SELECT|FROM|count(?=\()|(?:(?!SELECT|FROM|count\().)+", line)]
 
 
+TURN = 7  # seconds: the profile card starts typing once the activity card above it is done
+
+
 class Session:
     """Lays out a psql session and times it so the queries type themselves."""
 
-    def __init__(self, c, size, advance):
-        self.c, self.size, self.advance, self.t, self.out = c, size, advance, .4, ""
+    def __init__(self, c, size, advance, speed=.055):
+        self.c, self.size, self.advance, self.speed, self.t, self.out = c, size, advance, speed, .4, ""
+
+    def idle(self, x, y, seconds):
+        """An empty prompt with a blinking cursor until it is this card's turn. Returns the cursor, to draw last so nothing covers it."""
+        self.t = 0
+        self.prompt(x, y)
+        cursor = f'<rect class="blink" x="{x+self.advance*7.6:.0f}" y="{y-self.size+2}" width="{self.size*.62:.0f}" height="{self.size+2}" fill="{self.c["acc"]}"/>'
+        self.t = seconds
+        return f'<g class="off" style="animation-delay:{seconds}s">{cursor}</g>'
 
     def type(self, x, y, line):
         n = len(line)
         spans = "".join(f'<tspan fill="{color}">{escape(words)}</tspan>' for words, color in sql(line, self.c))
         self.out += f'<text x="{x}" y="{y}" font-size="{self.size}" xml:space="preserve">{spans}</text>'
         self.out += (f'<rect class="wipe" x="{x-1}" y="{y-self.size+1}" width="{n*self.advance+6:.0f}" height="{self.size+4}" fill="{self.c["bg"]}" '
-                     f'style="animation-duration:{n*.055:.2f}s;animation-delay:{self.t:.2f}s;animation-timing-function:steps({n})"/>')
-        self.t += n * .055 + .12
+                     f'style="animation-duration:{n*self.speed:.2f}s;animation-delay:{self.t:.2f}s;animation-timing-function:steps({n})"/>')
+        self.t += n * self.speed + .12
 
     def show(self, body, pause=.09):
         self.out += f'<g class="on" style="animation-delay:{self.t:.2f}s">{body}</g>'
@@ -332,12 +344,14 @@ class Session:
 
 
 def art(c, x=40):
-    bold, y, s = 'font-weight="700"', 46, Session(c, 16, 9.8)
+    bold, y, s = 'font-weight="700"', 46, Session(c, 16, 9.8, .04)
     session = [(("SELECT motto", "FROM me;"), [" motto", "----------", *MOTTO.split(), "(3 rows)"]),
                (("SELECT count(bugs)", "FROM prod;"), [" count", "-------", "0", "(1 row, on Fridays)"]),
                (("SELECT sleep", "FROM week;"), ["(0 rows)"])]
+    cursor = s.idle(x, y, TURN)
     for query, result in session:
-        s.prompt(x, y)
+        if y > 46:
+            s.prompt(x, y)
         for line in query:
             s.type(x + 74, y, line)
             y += 22
@@ -354,7 +368,7 @@ def art(c, x=40):
         s.t += .45
     s.prompt(x, y)
     s.show(f'<rect class="blink" x="{x+76}" y="{y-14}" width="10" height="18" fill="{c["acc"]}"/>')
-    return s.out
+    return s.out + cursor
 
 
 def uptime(today):
@@ -401,8 +415,8 @@ def phone_leader(y, key, value, c):
 
 def phone_profile(d, c):
     bold = 'font-weight="700"'
-    s = Session(c, 14, 8.6)
-    s.prompt(16, 34)
+    s = Session(c, 14, 8.6, .04)
+    cursor = s.idle(16, 34, TURN)
     s.type(74, 34, "SELECT motto FROM me;")
     for i, word in enumerate(MOTTO.split()):
         s.show(text(16 + i * 92, 60, word, c["ink"], 15, extra=bold), .28)
@@ -414,7 +428,7 @@ def phone_profile(d, c):
     s.prompt(16, 194)
     s.type(74, 194, "SELECT sleep FROM week;")
     s.show(text(16, 218, "(0 rows)", c["mut"], 13))
-    out = s.out
+    out = s.out + cursor
     y = 256
     out += phone_heading(y, d["name"], c)
     for k, v in about(d):
@@ -429,7 +443,7 @@ def phone_profile(d, c):
 
 
 def phone_activity(d, c):
-    s = Session(c, 12.5, 7.6)
+    s = Session(c, 12.5, 7.6, .03)
 
     def query(y, line):
         s.prompt(16, y)
