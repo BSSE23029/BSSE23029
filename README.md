@@ -15,8 +15,8 @@
 <p align="center"><i>Low-level enough to understand memory, high-level enough to ship products,<br>curious enough to do both at once.</i></p>
 
 <p align="center"><picture>
-  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/activity-phone-dark.96141d6c.svg">
-  <source media="(max-width: 600px)" srcset="assets/activity-phone-light.8434d83b.svg">
-  <source media="(prefers-color-scheme: dark)" srcset="assets/activity-dark.75f8614b.svg">
-  <img src="assets/activity-light.ab0dec80.svg" alt="3,559 GitHub contributions in the past year, by week, language and hour" width="100%">
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/activity-phone-dark.28f2abbb.svg">
+  <source media="(max-width: 600px)" srcset="assets/activity-phone-light.dfbfdfbf.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/activity-dark.ffafff56.svg">
+  <img src="assets/activity-light.7202df57.svg" alt="3,559 GitHub contributions in the past year, by week, language and hour" width="100%">
 </picture></p>
