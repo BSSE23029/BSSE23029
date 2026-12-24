@@ -10,15 +10,14 @@ import re
 import textwrap
 import time
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
 from html import escape
 
 LOGIN = "BSSE23029"
 TZ = dt.timezone(dt.timedelta(hours=5))
 FONT = "font-family=\"ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace\""
 THEMES = {
-    "dark": dict(bg="#161b22", ink="#e6edf3", mut="#9198a1", dot="#484f58", acc="#7ee787", neg="#f85149", bar="#2ea043", bd="#30363d"),
-    "light": dict(bg="#f6f8fa", ink="#1f2328", mut="#59636e", dot="#b7bfc8", acc="#1a7f37", neg="#cf222e", bar="#2da44e", bd="#d1d9e0"),
+    "dark": dict(bg="#161b22", ink="#e6edf3", mut="#9198a1", dot="#484f58", acc="#7ee787", bar="#2ea043", bd="#30363d"),
+    "light": dict(bg="#f6f8fa", ink="#1f2328", mut="#59636e", dot="#b7bfc8", acc="#1a7f37", bar="#2da44e", bd="#d1d9e0"),
 }
 # Hand-written: words and facts about me that no API knows. Everything that can change by itself is fetched.
 MOTTO = "Dreamed. Coded. Shipped."
@@ -26,10 +25,18 @@ FIRST_COMMIT = dt.date(2023, 10, 30)  # first commit on GitHub, in PF-Project_Re
 LINE = "Low-level enough to understand memory, high-level enough to ship products,<br>curious enough to do both at once."
 EMAIL = "contact.raza.dev@gmail.com"
 DISCORD = "https://discord.com/users/764126578971246612"  # mukarram.raza
-# Projects: pinned repos win. With no pins, KEEP plus the most active described repos.
-KEEP = ["netscope", "aws_url_shortner", "VGG16-Transfer-Learning"]
+# Projects: the first three pinned repos win. With no pins, KEEP plus the most active described repos.
+KEEP = ["chess-go", "portunus", "netscope"]
 SKIP = {LOGIN, "Quran"}
 LABELS = {"VGG16-Transfer-Learning": "TB Classifier", "aws_url_shortner": "URL Shortener"}
+# repo: (what it is, proof from its own README). Other repos show their GitHub description.
+PROOF = {
+    "chess-go": ("Rules, engine, terminal UI and online play", "Perft-verified moves, 55 runnable examples"),
+    "portunus": ("BitTorrent-compatible P2P engine in Rust", "Full-stack test across 8,192 endpoints"),
+    "netscope": ("Passive, layer-by-layer traffic dissector", "Reads TCP, UDP, TLS and HTTP"),
+}
+MARKUP = {"HTML", "CSS"}  # not counted as languages
+LINK_ORDER = ["LinkedIn", "Email", "Google Scholar", "Portfolio", "Discord"]
 # What I build: (area, claim, always shown first, languages, tools). The rest of the tech is read from the repos.
 CRAFT = [
     ("Systems", "Engines and protocols in", (), ("Go", "Rust", "C++", "C", "Assembly"), ()),
@@ -49,23 +56,6 @@ TOOLS = {
     "MongoDB": (("mongodb", "mongoose"), (), "mongo(db)?"), "TensorFlow": ((), (), "tensorflow|keras"),
     "PyTorch": ((), (), "torch|pytorch"), "LangChain": ((), (), "langchain"),
 }
-QUOTES = [
-    ("The best performance improvement is the transition from nonworking to working.", "John Ousterhout"),
-    ("Simplicity is prerequisite for reliability.", "Edsger W. Dijkstra"),
-    ("Controlling complexity is the essence of computer programming.", "Brian Kernighan"),
-    ("Talk is cheap. Show me the code.", "Linus Torvalds"),
-    ("Programs must be written for people to read, and only incidentally for machines to execute.", "Abelson and Sussman"),
-]
-JOKES = [
-    ("What is the biggest lie you have heard from a programmer?", "It should work now."),
-    ("Why do developers mix up terminals and polygraphs?", "Because they can both see a lie (CLI)."),
-    ("Why are keyboards always working so hard?", "Because they have two shifts."),
-    ("Why do programmers prefer dark mode?", "Because light attracts bugs."),
-    ("Why do programmers mix up Halloween and Christmas?", "Because Oct 31 equals Dec 25."),
-    ("How many programmers does it take to change a light bulb?", "None. That's a hardware problem."),
-    ("Why did the developer go broke?", "They used up all their cache."),
-]
-
 
 def gql(query, **variables):
     req = urllib.request.Request(
@@ -113,15 +103,20 @@ def fetch_repos(user_id, since):
     return repos
 
 
-def pick_projects(repos, pinned, count=5):
+def pick_projects(repos, pinned, count=3):
     known = {r["name"]: r for r in repos}
     chosen = [known[n] for n in pinned if n in known][:count]
     if not chosen:
         chosen = [known[n] for n in KEEP if n in known and known[n]["description"]]
         rest = [r for r in repos if r["description"] and r["name"] not in SKIP and r not in chosen]
         rest.sort(key=lambda r: (len(r["times"]) + 5 * r["stargazerCount"], r["pushedAt"]), reverse=True)
-        chosen = sorted(chosen + rest[:count - len(chosen)], key=lambda r: len(r["times"]), reverse=True)
-    return [(LABELS.get(r["name"], r["name"].title() if r["name"].islower() else r["name"]), r["description"] or "", r["url"]) for r in chosen]
+        chosen += rest[:count - len(chosen)]
+    out = []
+    for r in chosen:
+        what, proof = PROOF.get(r["name"].lower(), (r["description"] or "", ""))
+        name = LABELS.get(r["name"], r["name"].title() if r["name"].islower() else r["name"])
+        out.append((name, shorten(what, 42), proof, r["url"]))
+    return out
 
 
 def tools_in(repo):
@@ -144,43 +139,12 @@ def pick_craft(repos):
             hits = (tools_in(r) & set(tools)) | ({lang} & set(langs))
             used.update(h.replace("Jupyter Notebook", "Python") for h in hits)
         tech = (list(first) + sorted(used, key=lambda k: (-used[k], k)))[:3]
-        out.append((area, f'{claim} {", ".join(tech)}'))
+        out.append((area, claim, ", ".join(tech)))
     return out
 
 
-def repo_lines(name, user_id):
-    """Commits, additions and deletions by me in one repo, over all time.
-
-    Merges and commits over 2,000 changed lines (datasets, lockfiles, vendored code) count as commits but not as lines.
-    """
-    commits = added = removed = 0
-    cursor = None
-    while True:
-        ref = gql("""query($l:String!,$n:String!,$id:ID!,$c:String){repository(owner:$l,name:$n){defaultBranchRef{target{... on Commit{
-          history(first:100,author:{id:$id},after:$c){pageInfo{hasNextPage endCursor} nodes{additions deletions parents{totalCount}}}}}}}}""",
-                  l=LOGIN, n=name, id=user_id, c=cursor)["repository"]["defaultBranchRef"]
-        history = ((ref or {}).get("target") or {}).get("history")
-        if not history:
-            return commits, added, removed
-        for node in history["nodes"]:
-            commits += 1
-            if node["parents"]["totalCount"] < 2 and node["additions"] + node["deletions"] <= 2000:
-                added += node["additions"]
-                removed += node["deletions"]
-        if not history["pageInfo"]["hasNextPage"]:
-            return commits, added, removed
-        cursor = history["pageInfo"]["endCursor"]
-
-
-def public_repos():
-    """The same number GitHub shows on the profile page, forks included."""
-    req = urllib.request.Request(f"https://api.github.com/users/{LOGIN}", headers={"Authorization": "Bearer " + os.environ["GITHUB_TOKEN"]})
-    with urllib.request.urlopen(req, timeout=30) as res:
-        return json.load(res)["public_repos"]
-
-
 def fetch():
-    user = gql("""query($l:String!){user(login:$l){id name bio createdAt websiteUrl followers{totalCount} repositoriesContributedTo(first:1,includeUserRepositories:true,privacy:PUBLIC,contributionTypes:[COMMIT,PULL_REQUEST,ISSUE,REPOSITORY]){totalCount} socialAccounts(first:6){nodes{provider url}}
+    user = gql("""query($l:String!){user(login:$l){id name bio createdAt websiteUrl socialAccounts(first:6){nodes{provider url}}
       pinnedItems(first:6,types:REPOSITORY){nodes{... on Repository{name}}}
       contributionsCollection{contributionCalendar{totalContributions weeks{contributionDays{date contributionCount}}}}}}""", l=LOGIN)["user"]
     since = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=365)).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -194,13 +158,11 @@ def fetch():
     commits, counts, grid = collections.Counter(), collections.Counter(), [[0] * 24 for _ in range(7)]
     for r in repos:
         lang = (r["primaryLanguage"] or {}).get("name")
-        if lang:
+        if lang and lang not in MARKUP:
             commits[lang] += len(r["times"])
             counts[lang] += 1
         for t in r["times"]:
             grid[t.weekday()][t.hour] += 1
-    with ThreadPoolExecutor(6) as pool:
-        lines = [sum(col) for col in zip(*pool.map(lambda r: repo_lines(r["name"], user["id"]), repos))]
     links = []
     if user["websiteUrl"]:
         links.append(("Portfolio", re.sub(r"^(?!https?://)", "https://", user["websiteUrl"])))
@@ -209,12 +171,12 @@ def fetch():
         label = {"linkedin.com": "LinkedIn", "scholar.google.com": "Google Scholar", "x.com": "X", "orcid.org": "ORCID"}.get(host, host)
         links.append((label, acc["url"]))
     links += [("Email", "mailto:" + EMAIL), ("Discord", DISCORD)]
+    links.sort(key=lambda k: LINK_ORDER.index(k[0]) if k[0] in LINK_ORDER else len(LINK_ORDER))
     return dict(name=user["name"] or LOGIN, role=user["bio"] or "Software Engineer", links=links, craft=pick_craft(repos),
                 projects=pick_projects(repos, [p["name"] for p in user["pinnedItems"]["nodes"]]),
                 total=calendar["totalContributions"], active=sum(1 for _, n in days if n), longest=longest, best=max(n for _, n in days),
                 weeks=[(w["contributionDays"][0]["date"], sum(d["contributionCount"] for d in w["contributionDays"])) for w in calendar["weeks"]][-52:],
-                repos=public_repos(), commits=lines[0], added=lines[1], removed=lines[2], followers=user["followers"]["totalCount"],
-                contributed=user["repositoriesContributedTo"]["totalCount"], stars=sum(r["stargazerCount"] for r in repos), grid=grid, langs=[(k, n, counts[k]) for k, n in commits.most_common(6)])
+                grid=grid, langs=[(k, n, counts[k]) for k, n in commits.most_common(6)])
 
 
 def text(x, y, s, fill, size=16, anchor="start", extra=""):
@@ -275,23 +237,27 @@ def heatmap(x, y, width, grid, c):
     return out
 
 
-def card(height, label, body, c):
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 {height}" role="img" aria-label="{escape(label)}">'
-            f'<rect x="1" y="1" width="998" height="{height-2}" rx="12" fill="{c["bg"]}" stroke="{c["bd"]}" stroke-width="1.5"/>'
+def card(height, label, body, c, width=1000):
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" role="img" aria-label="{escape(label)}">'
+            f'<rect x="1" y="1" width="{width-2}" height="{height-2}" rx="12" fill="{c["bg"]}" stroke="{c["bd"]}" stroke-width="1.5"/>'
             f'<g {FONT}>{body}</g></svg>\n')
 
 
+def facts(d):
+    return [("Contributions", f'{d["total"]:,}'), ("Active days", d["active"]), ("Longest streak", f'{d["longest"]} days'), ("Best day", d["best"])]
+
+
+def months(d):
+    """A month name above the first week of each month, blank elsewhere."""
+    dates = [date for date, _ in d["weeks"]]
+    return [""] + [dt.date.fromisoformat(b).strftime("%b") if a[5:7] != b[5:7] else "" for a, b in zip(dates, dates[1:])]
+
+
 def activity(d, c):
-    facts = [("Contributions", f'{d["total"]:,}'), ("Active days", d["active"]), ("Longest streak", f'{d["longest"]} days'), ("Best day", d["best"]), ("Public repos", d["repos"])]
     out = heading(40, 46, 290, "The past year", c)
-    out += "".join(leader(40, 80 + i * 27, k, v, c, 290) for i, (k, v) in enumerate(facts))
+    out += "".join(leader(40, 80 + i * 27, k, v, c, 290) for i, (k, v) in enumerate(facts(d)))
     out += heading(370, 46, 590, "Contributions by week", c)
-    labels, last = [], None
-    for date, _ in d["weeks"]:
-        month = date[5:7]
-        labels.append(dt.date.fromisoformat(date).strftime("%b") if month != last and last is not None else "")
-        last = month
-    out += columns(370, 188, 590, 100, [n for _, n in d["weeks"]], labels, c, 2)
+    out += columns(370, 188, 590, 100, [n for _, n in d["weeks"]], months(d), c, 2)
     out += heading(40, 258, 290, "Public languages", c) + languages(40, 304, 290, d["langs"], c)
     out += heading(370, 258, 590, "When I commit (public repos)", c) + heatmap(370, 280, 590, d["grid"], c)
     label = f'{d["total"]} contributions in the past year. Commits by language: ' + ", ".join(f"{k} {n}" for k, n, _ in d["langs"])
@@ -302,8 +268,7 @@ def art(c, x=40):
     """A psql session: prompt lines, dim table furniture and bold results."""
     bold, out, y = 'font-weight="700"', "", 46
     session = [("SELECT motto", "FROM me;"), " motto", "----------", *MOTTO.split(), "(3 rows)", None,
-               ("SELECT count(bugs)", "FROM prod;"), " count", "-------", "    0", "(1 row, on Fridays)", None,
-               ("SELECT sleep", "FROM week;"), "(0 rows)", None]
+               ("SELECT count(bugs)", "FROM prod;"), " count", "-------", "    0", "(1 row, on Fridays)", None]
     for line in session:
         if line is None:
             y += 16
@@ -336,7 +301,7 @@ def uptime(today):
 
 
 def about(d):
-    return [("Role", d["role"]), ("Focus", "Systems + ML + backend + apps"), ("OS", "macOS, Linux"),
+    return [("Role", d["role"]), ("Focus", "Systems and backend, some ML"), ("OS", "macOS, Linux"),
             ("Uptime", uptime(dt.datetime.now(TZ).date())), ("IDE", " ".join(["VS Code", d["vscode"]]).strip()),
             ("Hobbies.Software", "Go that plays chess, RISC-V for fun")]
 
@@ -356,50 +321,76 @@ def profile(d, c):
     for i, (k, v) in enumerate(about(d)):
         out += leader(x, 67 + i * 21, k, v, c, 595)
     out += heading(x, 214, 595, "What I build", c)
-    for i, (area, claim) in enumerate(d["craft"]):
-        out += leader(x, 235 + i * 21, area, claim, c, 595)
+    for i, (area, claim, tech) in enumerate(d["craft"]):
+        out += leader(x, 235 + i * 21, area, f"{claim} {tech}", c, 595)
     out += heading(x, 382, 595, "Projects", c)
-    for i, (name, desc, _) in enumerate(d["projects"]):
-        out += leader(x, 403 + i * 21, name, shorten(desc, 62 - len(name) - 6), c, 595)
-    out += heading(x, 529, 595, "GitHub stats (public)", c)
-    out += leader(x, 550, "Repos", f'{d["repos"]} (contributed to {d["contributed"]})', c, 335) + leader(x + 365, 550, "Stars", d["stars"], c, 230)
-    out += leader(x, 571, "Commits", f'{d["commits"]:,}', c, 335) + leader(x + 365, 571, "Followers", d["followers"], c, 230)
-    out += leader(x, 592, "Lines of code", f'{d["added"] - d["removed"]:,}', c, 335)
-    out += text(x + 365, 592, f'{d["added"]:,}++', c["acc"]) + text(x + 595, 592, f'{d["removed"]:,}--', c["neg"], anchor="end")
-    return card(630, d["name"], out, c)
+    for i, (name, what, proof, _) in enumerate(d["projects"]):
+        out += leader(x, 405 + i * 48, name, what, c, 595) + text(x + 595, 425 + i * 48, proof, c["mut"], 14, "end")
+    return card(548, d["name"], out, c)
+
+
+# Phone cards: 360 wide with 13px type, so nothing shrinks on a small screen.
+def phone_heading(y, s, c):
+    return text(16, y, s, c["ink"], 15, extra='font-weight="700"') + f'<path d="M{26+len(s)*9.3:.0f} {y-5}H344" stroke="{c["dot"]}"/>'
+
+
+def phone_leader(y, key, value, c):
+    value = str(value)
+    start, end = 16 + (len(key) + 2) * 8, 344 - (len(value) + 1) * 8
+    dots = f'<path d="M{start} {y-1}H{end}" stroke="{c["dot"]}" stroke-width="2" stroke-linecap="round" stroke-dasharray="0 8"/>' if end > start else ""
+    return text(16, y, key + ":", c["acc"], 13) + dots + text(344, y, value, c["ink"], 13, "end")
+
+
+def phone_profile(d, c):
+    bold = 'font-weight="700"'
+    out = text(16, 34, "raza=#", c["acc"], 14, extra=bold) + text(74, 34, "SELECT motto FROM me;", c["ink"], 14)
+    out += "".join(text(16 + i * 92, 60, word, c["ink"], 15, extra=bold) for i, word in enumerate(MOTTO.split()))
+    out += text(16, 82, "(1 row)", c["mut"], 13) + phone_heading(118, d["name"], c)
+    y = 118
+    for k, v in about(d):
+        y += 22
+        out += phone_leader(y, k.split(".")[0], v.replace("Go that plays chess", "Go chess"), c)
+    y += 36
+    out += phone_heading(y, "What I build", c)
+    for area, _, tech in d["craft"]:
+        y += 22
+        out += phone_leader(y, area, tech, c)
+    y += 36
+    out += phone_heading(y, "Projects", c)
+    for name, what, proof, _ in d["projects"]:
+        out += text(16, y + 24, name, c["acc"], 14, extra=bold) + text(16, y + 43, what, c["ink"], 12.5) + text(16, y + 61, proof, c["mut"], 12.5)
+        y += 66
+    return card(y + 14, d["name"], out, c, 360)
+
+
+def phone_activity(d, c):
+    out = phone_heading(34, "The past year", c)
+    out += "".join(phone_leader(58 + i * 22, k, v, c) for i, (k, v) in enumerate(facts(d)))
+    labels = [m if m and int(date[5:7]) % 2 else "" for m, (date, _) in zip(months(d), d["weeks"])]
+    out += phone_heading(160, "Contributions by week", c) + columns(16, 270, 328, 80, [n for _, n in d["weeks"]], labels, c, 1.5)
+    out += phone_heading(324, "Public languages", c) + languages(16, 370, 328, d["langs"], c)
+    y = 370 + len(d["langs"]) * 24 + 14
+    out += phone_heading(y, "When I commit (public)", c) + heatmap(16, y + 16, 328, d["grid"], c)
+    return card(y + 184, f'{d["total"]:,} contributions in the past year', out, c, 360)
 
 
 def readme(d):
     def picture(kind, alt):
-        return (f'<p align="center"><picture>\n  <source media="(prefers-color-scheme: dark)" srcset="assets/{kind}-dark.svg">\n'
+        return (f'<p align="center"><picture>\n'
+                f'  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/{kind}-phone-dark.svg">\n'
+                f'  <source media="(max-width: 600px)" srcset="assets/{kind}-phone-light.svg">\n'
+                f'  <source media="(prefers-color-scheme: dark)" srcset="assets/{kind}-dark.svg">\n'
                 f'  <img src="assets/{kind}-light.svg" alt="{escape(alt)}" width="100%">\n</picture></p>\n')
     def row(items):
         return " \u00b7\n  ".join(f'<a href="{escape(url)}">{escape(label)}</a>' for label, url in items)
-    alt = ". ".join([d["name"]] + [f"{k}: {v}" for k, v in about(d)] + ["I build: " + "; ".join(f"{k}, {v}" for k, v in d["craft"])] + [f"{n}: {a.rstrip('.')}" for n, a, _ in d["projects"]])
+    alt = ". ".join([d["name"]] + [f"{k}: {v}" for k, v in about(d)] + ["I build: " + "; ".join(f"{k}, {claim} {tech}" for k, claim, tech in d["craft"])] + [f"{n}: {a.rstrip('.')}" for n, a, _, _ in d["projects"]])
     return "\n".join([
         "<!-- Generated by scripts/build.py. Edit that file, not this one. -->",
         picture("profile", alt),
-        f'<p align="center">\n  <b>Find me:</b>\n  {row(d["links"])}\n  <br>\n  <b>Work:</b>\n  {row([(n, u) for n, _, u in d["projects"]])}\n</p>\n',
+        f'<p align="center">\n  <b>Work:</b>\n  {row([(n, u) for n, _, _, u in d["projects"]])}\n  <br>\n  <b>Find me:</b>\n  {row(d["links"])}\n</p>\n',
         f'<p align="center"><i>{LINE}</i></p>\n',
         picture("activity", f'{d["total"]:,} GitHub contributions in the past year, by week, language and hour'),
-        picture("today", "A programming quote and a joke, changed daily"),
     ])
-
-
-def today(joke, c):
-    day = dt.datetime.now(TZ).date().toordinal()
-    (quote, who), (q, a) = QUOTES[day % len(QUOTES)], joke or JOKES[day % len(JOKES)]
-    out = heading(40, 46, 430, "Today's philosophy", c) + heading(530, 46, 430, "Today's bug report", c)
-    lines = textwrap.wrap(f"\u201c{quote}\u201d", 44)
-    for i, line in enumerate(lines):
-        out += text(40, 80 + i * 24, line, c["ink"])
-    out += text(470, 80 + len(lines) * 24 + 6, "- " + who, c["acc"], 15, "end")
-    lines = textwrap.wrap("Q: " + q, 44)
-    for i, line in enumerate(lines):
-        out += text(530, 80 + i * 24, line, c["ink"])
-    for j, line in enumerate(textwrap.wrap("A: " + a, 44)):
-        out += text(530, 80 + (len(lines) + j) * 24 + 6, line, c["acc"])
-    return card(182, f"{quote} {who}. {q} {a}", out, c)
 
 
 def fetch_vscode():
@@ -412,39 +403,16 @@ def fetch_vscode():
         return ""
 
 
-def drawn_today(path):
-    try:
-        with open(path, encoding="utf-8") as f:
-            return f"<!-- {dt.datetime.now(TZ).date()} -->" in f.read()
-    except OSError:
-        return False
-
-
-def fetch_joke():
-    """A safe-mode programming joke, or None so the built-in list is used."""
-    url = "https://v2.jokeapi.dev/joke/Programming?type=twopart&safe-mode"
-    try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "profile-readme"}), timeout=15) as res:
-            joke = json.load(res)
-        q, a = (" ".join(joke[k].split()) for k in ("setup", "delivery"))
-        return (q, a) if joke.get("safe") and len(q) <= 88 and len(a) <= 88 else None
-    except (OSError, ValueError, KeyError, AttributeError):
-        return None
-
-
 if __name__ == "__main__":
     # Everything is fetched before anything is written, so a failed run keeps the old cards.
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-    keep = all(drawn_today(os.path.join(root, f"assets/today-{name}.svg")) for name in THEMES)
-    data, joke = fetch(), None if keep else fetch_joke()
+    data = fetch()
     data["vscode"] = fetch_vscode()
     files = {"README.md": readme(data)}
     for name, colors in THEMES.items():
-        files[f"assets/profile-{name}.svg"] = profile(data, colors)
-        files[f"assets/activity-{name}.svg"] = activity(data, colors)
-        if not keep:
-            files[f"assets/today-{name}.svg"] = today(joke, colors) + f"<!-- {dt.datetime.now(TZ).date()} -->\n"
+        for kind, draw in {"profile": profile, "activity": activity, "profile-phone": phone_profile, "activity-phone": phone_activity}.items():
+            files[f"assets/{kind}-{name}.svg"] = draw(data, colors)
     for path, body in files.items():
         with open(os.path.join(root, path), "w", encoding="utf-8") as f:
             f.write(body)
-    print(json.dumps({"projects": data["projects"], "craft": data["craft"], "joke": joke}, indent=1))
+    print(json.dumps({"projects": data["projects"], "craft": data["craft"]}, indent=1))
