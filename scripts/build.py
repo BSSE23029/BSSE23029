@@ -4,6 +4,8 @@ Run: GITHUB_TOKEN=... python3 scripts/build.py
 """
 import collections
 import datetime as dt
+import glob
+import hashlib
 import json
 import os
 import re
@@ -368,11 +370,23 @@ if __name__ == "__main__":
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
     data = fetch()
     data["vscode"] = fetch_vscode()
-    files = {"README.md": readme(data)}
+    page, files = readme(data), {}
     for name, colors in THEMES.items():
         for kind, draw in {"profile": profile, "activity": activity, "profile-phone": phone_profile, "activity-phone": phone_activity}.items():
-            files[f"assets/{kind}-{name}.svg"] = draw(data, colors)
+            body = draw(data, colors)
+            # GitHub caches images by address and ignores ?v=, so a changed card gets a new file name.
+            path = f"assets/{kind}-{name}.{hashlib.sha256(body.encode()).hexdigest()[:8]}.svg"
+            files[path] = body
+            page = page.replace(f"assets/{kind}-{name}.svg", path)
+    readme_path = os.path.join(root, "README.md")
+    with open(readme_path, encoding="utf-8") as f:
+        previous = f.read()  # its cards stay for one more round, so pages already open keep working
+    files["README.md"] = page
     for path, body in files.items():
         with open(os.path.join(root, path), "w", encoding="utf-8") as f:
             f.write(body)
+    for old in glob.glob(os.path.join(root, "assets", "*.svg")):
+        ref = "assets/" + os.path.basename(old)
+        if ref not in page and ref not in previous:
+            os.remove(old)
     print(json.dumps({"craft": data["craft"]}, indent=1))
