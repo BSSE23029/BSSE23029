@@ -18,6 +18,7 @@
   <a href="https://www.linkedin.com/in/mukarram-raza">LinkedIn</a> ·
   <a href="mailto:contact.raza.dev@gmail.com">Email</a> ·
   <a href="https://scholar.google.com/citations?user=0gtxh8EAAAAJ&amp;hl=en">Google Scholar</a> ·
+  <a href="https://orcid.org/0009-0004-1955-8458">ORCID</a> ·
   <a href="https://razadev.pages.dev">Portfolio</a> ·
   <a href="https://discord.com/users/764126578971246612">Discord</a>
 </p>

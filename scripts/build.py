@@ -39,6 +39,7 @@ LINKS = [
     ("LinkedIn", "https://www.linkedin.com/in/mukarram-raza"),
     ("Email", "mailto:contact.raza.dev@gmail.com"),
     ("Google Scholar", "https://scholar.google.com/citations?user=0gtxh8EAAAAJ&hl=en"),
+    ("ORCID", "https://orcid.org/0009-0004-1955-8458"),
     ("Portfolio", "https://razadev.pages.dev"),
     ("Discord", "https://discord.com/users/764126578971246612"),  # mukarram.raza
 ]
