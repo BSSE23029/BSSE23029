@@ -10,17 +10,17 @@ import re
 import textwrap
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from html import escape
 
 LOGIN = "BSSE23029"
 TZ = dt.timezone(dt.timedelta(hours=5))
 FONT = "font-family=\"ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace\""
 THEMES = {
-    "dark": dict(bg="#161b22", ink="#e6edf3", mut="#9198a1", dot="#484f58", acc="#7ee787", bar="#2ea043", bd="#30363d"),
-    "light": dict(bg="#f6f8fa", ink="#1f2328", mut="#59636e", dot="#b7bfc8", acc="#1a7f37", bar="#2da44e", bd="#d1d9e0"),
+    "dark": dict(bg="#161b22", ink="#e6edf3", mut="#9198a1", dot="#484f58", acc="#7ee787", neg="#f85149", bar="#2ea043", bd="#30363d"),
+    "light": dict(bg="#f6f8fa", ink="#1f2328", mut="#59636e", dot="#b7bfc8", acc="#1a7f37", neg="#cf222e", bar="#2da44e", bd="#d1d9e0"),
 }
-# Identity: the only hand-written text. Everything else comes from GitHub.
-NAME = "Mukarram Raza"
+# Hand-written: words and facts about me that no API knows. Everything that can change by itself is fetched.
 MOTTO = "Dreamed. Coded. Shipped."
 FIRST_COMMIT = dt.date(2023, 10, 30)  # first commit on GitHub, in PF-Project_Real-Estate
 LINE = "Low-level enough to understand memory, high-level enough to ship products,<br>curious enough to do both at once."
@@ -33,15 +33,15 @@ LABELS = {"VGG16-Transfer-Learning": "TB Classifier", "aws_url_shortner": "URL S
 # What I build: (area, claim, always shown first, languages, tools). The rest of the tech is read from the repos.
 CRAFT = [
     ("Systems", "Engines and protocols in", (), ("Go", "Rust", "C++", "C", "Assembly"), ()),
-    ("Databases", "Schema to query in", ("SQL", "PostgreSQL"), (), ("MySQL", "MongoDB", "SQLite", "Redis")),
+    ("Databases", "Schema to query in", ("SQL",), (), ("PostgreSQL", "MySQL", "MongoDB", "SQLite", "Redis")),
     ("Web", "Front to back in", (), ("TypeScript", "JavaScript"), ("React", "Node.js", "NestJS", "Next.js")),
-    ("Mobile", "Screen to server in", ("Flutter", "React Native"), (), ()),
+    ("Mobile", "Screen to server in", (), (), ("Flutter", "React Native")),
     ("AI", "Models on real data with", (), ("Python", "Jupyter Notebook"), ("TensorFlow", "PyTorch", "LangChain")),
     ("Cloud", "Containers to serverless on", (), (), ("Docker", "AWS", "Kubernetes")),
 ]
 # tool: (npm packages, root files, words in the repo name, description or Python requirements)
 TOOLS = {
-    "Flutter": ((), ("pubspec.yaml",), "flutter"), "React": (("react",), (), "react"), "Node.js": (("express", "@nestjs/core"), (), "node"),
+    "Flutter": ((), ("pubspec.yaml",), "flutter"), "React Native": (("react-native",), (), "react native"), "React": (("react",), (), "react(?! native)"), "Node.js": (("express", "@nestjs/core"), (), "node"),
     "NestJS": (("@nestjs/core",), (), "nestjs"), "Next.js": (("next",), (), "nextjs"),
     "Docker": ((), ("Dockerfile", "docker-compose.yml"), "docker"), "Kubernetes": ((), ("k8s",), "kubernetes|k8s"),
     "AWS": (("aws-sdk",), (), "aws"), "Redis": (("redis", "ioredis"), (), "redis"), "PostgreSQL": (("pg",), (), "postgres?|postgresql"),
@@ -148,6 +148,30 @@ def pick_craft(repos):
     return out
 
 
+def repo_lines(name, user_id):
+    """Commits, additions and deletions by me in one repo, over all time.
+
+    Merges and commits over 2,000 changed lines (datasets, lockfiles, vendored code) count as commits but not as lines.
+    """
+    commits = added = removed = 0
+    cursor = None
+    while True:
+        ref = gql("""query($l:String!,$n:String!,$id:ID!,$c:String){repository(owner:$l,name:$n){defaultBranchRef{target{... on Commit{
+          history(first:100,author:{id:$id},after:$c){pageInfo{hasNextPage endCursor} nodes{additions deletions parents{totalCount}}}}}}}}""",
+                  l=LOGIN, n=name, id=user_id, c=cursor)["repository"]["defaultBranchRef"]
+        history = ((ref or {}).get("target") or {}).get("history")
+        if not history:
+            return commits, added, removed
+        for node in history["nodes"]:
+            commits += 1
+            if node["parents"]["totalCount"] < 2 and node["additions"] + node["deletions"] <= 2000:
+                added += node["additions"]
+                removed += node["deletions"]
+        if not history["pageInfo"]["hasNextPage"]:
+            return commits, added, removed
+        cursor = history["pageInfo"]["endCursor"]
+
+
 def public_repos():
     """The same number GitHub shows on the profile page, forks included."""
     req = urllib.request.Request(f"https://api.github.com/users/{LOGIN}", headers={"Authorization": "Bearer " + os.environ["GITHUB_TOKEN"]})
@@ -156,7 +180,7 @@ def public_repos():
 
 
 def fetch():
-    user = gql("""query($l:String!){user(login:$l){id bio createdAt websiteUrl socialAccounts(first:6){nodes{provider url}}
+    user = gql("""query($l:String!){user(login:$l){id name bio createdAt websiteUrl followers{totalCount} repositoriesContributedTo(first:1,includeUserRepositories:true,privacy:PUBLIC,contributionTypes:[COMMIT,PULL_REQUEST,ISSUE,REPOSITORY]){totalCount} socialAccounts(first:6){nodes{provider url}}
       pinnedItems(first:6,types:REPOSITORY){nodes{... on Repository{name}}}
       contributionsCollection{contributionCalendar{totalContributions weeks{contributionDays{date contributionCount}}}}}}""", l=LOGIN)["user"]
     since = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=365)).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -175,6 +199,8 @@ def fetch():
             counts[lang] += 1
         for t in r["times"]:
             grid[t.weekday()][t.hour] += 1
+    with ThreadPoolExecutor(6) as pool:
+        lines = [sum(col) for col in zip(*pool.map(lambda r: repo_lines(r["name"], user["id"]), repos))]
     links = []
     if user["websiteUrl"]:
         links.append(("Portfolio", re.sub(r"^(?!https?://)", "https://", user["websiteUrl"])))
@@ -183,11 +209,12 @@ def fetch():
         label = {"linkedin.com": "LinkedIn", "scholar.google.com": "Google Scholar", "x.com": "X", "orcid.org": "ORCID"}.get(host, host)
         links.append((label, acc["url"]))
     links += [("Email", "mailto:" + EMAIL), ("Discord: " + DISCORD, None)]
-    return dict(role=user["bio"] or "Software Engineer", links=links, craft=pick_craft(repos),
+    return dict(name=user["name"] or LOGIN, role=user["bio"] or "Software Engineer", links=links, craft=pick_craft(repos),
                 projects=pick_projects(repos, [p["name"] for p in user["pinnedItems"]["nodes"]]),
                 total=calendar["totalContributions"], active=sum(1 for _, n in days if n), longest=longest, best=max(n for _, n in days),
                 weeks=[(w["contributionDays"][0]["date"], sum(d["contributionCount"] for d in w["contributionDays"])) for w in calendar["weeks"]][-52:],
-                repos=public_repos(), grid=grid, langs=[(k, n, counts[k]) for k, n in commits.most_common(6)])
+                repos=public_repos(), commits=lines[0], added=lines[1], removed=lines[2], followers=user["followers"]["totalCount"],
+                contributed=user["repositoriesContributedTo"]["totalCount"], stars=sum(r["stargazerCount"] for r in repos), grid=grid, langs=[(k, n, counts[k]) for k, n in commits.most_common(6)])
 
 
 def text(x, y, s, fill, size=16, anchor="start", extra=""):
@@ -275,7 +302,8 @@ def art(c, x=40):
     """A psql session: prompt lines, dim table furniture and bold results."""
     bold, out, y = 'font-weight="700"', "", 46
     session = [("SELECT motto", "FROM me;"), " motto", "----------", *MOTTO.split(), "(3 rows)", None,
-               ("SELECT count(bugs)", "FROM prod;"), " count", "-------", "    0", "(1 row, on Fridays)", None]
+               ("SELECT count(bugs)", "FROM prod;"), " count", "-------", "    0", "(1 row, on Fridays)", None,
+               ("SELECT sleep", "FROM week;"), "(0 rows)", None]
     for line in session:
         if line is None:
             y += 16
@@ -324,7 +352,7 @@ def shorten(s, room):
 
 def profile(d, c):
     x, out = 365, art(c)
-    out += heading(x, 46, 595, NAME, c)
+    out += heading(x, 46, 595, d["name"], c)
     for i, (k, v) in enumerate(about(d)):
         out += leader(x, 67 + i * 21, k, v, c, 595)
     out += heading(x, 214, 595, "What I build", c)
@@ -333,7 +361,12 @@ def profile(d, c):
     out += heading(x, 382, 595, "Projects", c)
     for i, (name, desc, _) in enumerate(d["projects"]):
         out += leader(x, 403 + i * 21, name, shorten(desc, 62 - len(name) - 6), c, 595)
-    return card(519, NAME, out, c)
+    out += heading(x, 529, 595, "GitHub stats (public)", c)
+    out += leader(x, 550, "Repos", f'{d["repos"]} (contributed to {d["contributed"]})', c, 335) + leader(x + 365, 550, "Stars", d["stars"], c, 230)
+    out += leader(x, 571, "Commits", f'{d["commits"]:,}', c, 335) + leader(x + 365, 571, "Followers", d["followers"], c, 230)
+    out += leader(x, 592, "Lines of code", f'{d["added"] - d["removed"]:,}', c, 335)
+    out += text(x + 365, 592, f'{d["added"]:,}++', c["acc"]) + text(x + 595, 592, f'{d["removed"]:,}--', c["neg"], anchor="end")
+    return card(630, d["name"], out, c)
 
 
 def readme(d):
@@ -342,7 +375,7 @@ def readme(d):
                 f'  <img src="assets/{kind}-light.svg" alt="{escape(alt)}" width="100%">\n</picture></p>\n')
     def row(items):
         return " \u00b7\n  ".join(f'<a href="{escape(url)}">{escape(label)}</a>' if url else escape(label) for label, url in items)
-    alt = ". ".join([NAME] + [f"{k}: {v}" for k, v in about(d)] + ["I build: " + "; ".join(f"{k}, {v}" for k, v in d["craft"])] + [f"{n}: {a.rstrip('.')}" for n, a, _ in d["projects"]])
+    alt = ". ".join([d["name"]] + [f"{k}: {v}" for k, v in about(d)] + ["I build: " + "; ".join(f"{k}, {v}" for k, v in d["craft"])] + [f"{n}: {a.rstrip('.')}" for n, a, _ in d["projects"]])
     return "\n".join([
         "<!-- Generated by scripts/build.py. Edit that file, not this one. -->",
         picture("profile", alt),
