@@ -7,7 +7,6 @@ import datetime as dt
 import json
 import os
 import re
-import textwrap
 import time
 import urllib.request
 from html import escape
@@ -25,16 +24,6 @@ FIRST_COMMIT = dt.date(2023, 10, 30)  # first commit on GitHub, in PF-Project_Re
 LINE = "Low-level enough to understand memory, high-level enough to ship products,<br>curious enough to do both at once."
 EMAIL = "contact.raza.dev@gmail.com"
 DISCORD = "https://discord.com/users/764126578971246612"  # mukarram.raza
-# Projects: three pinned repos, KEEP ones first, then in pin order. With no pins, KEEP plus the most active described repos.
-KEEP = ["chess-go", "portunus", "netscope"]
-SKIP = {LOGIN, "Quran"}
-LABELS = {"VGG16-Transfer-Learning": "TB Classifier", "aws_url_shortner": "URL Shortener"}
-# repo: (what it is, proof from its own README). Other repos show their GitHub description.
-PROOF = {
-    "chess-go": ("Rules, engine, terminal UI and online play", "Perft-verified moves, 55 runnable examples"),
-    "portunus": ("BitTorrent-compatible P2P engine in Rust", "Full-stack test across 8,192 endpoints"),
-    "netscope": ("Passive, layer-by-layer traffic dissector", "Reads TCP, UDP, TLS and HTTP"),
-}
 MARKUP = {"HTML", "CSS"}  # not counted as languages
 LINK_ORDER = ["LinkedIn", "Email", "Google Scholar", "Portfolio", "Discord"]
 # What I build: (area, claim, always shown first, languages, tools). The rest of the tech is read from the repos.
@@ -84,7 +73,7 @@ def fetch_repos(user_id, since):
     repos, cursor = [], None
     while True:
         page = gql("""query($l:String!,$id:ID!,$s:GitTimestamp!,$r:String,$c:String){user(login:$l){repositories(first:20,after:$r,privacy:PUBLIC,isFork:false,ownerAffiliations:OWNER){
-          pageInfo{hasNextPage endCursor} nodes{name description url pushedAt stargazerCount primaryLanguage{name}
+          pageInfo{hasNextPage endCursor} nodes{name description primaryLanguage{name}
           root:object(expression:"HEAD:"){... on Tree{entries{name}}} pkg:object(expression:"HEAD:package.json"){... on Blob{text}} req:object(expression:"HEAD:requirements.txt"){... on Blob{text}}
           defaultBranchRef{target{... on Commit{%s}}}}}}}""" % HISTORY, l=LOGIN, id=user_id, s=since, r=cursor, c=None)["user"]["repositories"]
         repos += page["nodes"]
@@ -101,23 +90,6 @@ def fetch_repos(user_id, since):
             history = gql("query($l:String!,$n:String!,$id:ID!,$s:GitTimestamp!,$c:String){repository(owner:$l,name:$n){defaultBranchRef{target{... on Commit{%s}}}}}" % HISTORY,
                           l=LOGIN, n=repo["name"], id=user_id, s=since, c=history["pageInfo"]["endCursor"])["repository"]["defaultBranchRef"]["target"]["history"]
     return repos
-
-
-def pick_projects(repos, pinned, count=3):
-    known = {r["name"]: r for r in repos}
-    featured = sorted(pinned, key=lambda n: KEEP.index(n) if n in KEEP else len(KEEP))
-    chosen = [known[n] for n in featured if n in known][:count]
-    if not chosen:
-        chosen = [known[n] for n in KEEP if n in known and known[n]["description"]]
-        rest = [r for r in repos if r["description"] and r["name"] not in SKIP and r not in chosen]
-        rest.sort(key=lambda r: (len(r["times"]) + 5 * r["stargazerCount"], r["pushedAt"]), reverse=True)
-        chosen += rest[:count - len(chosen)]
-    out = []
-    for r in chosen:
-        what, proof = PROOF.get(r["name"].lower(), (r["description"] or "", ""))
-        name = LABELS.get(r["name"], r["name"].title() if r["name"].islower() else r["name"])
-        out.append((name, shorten(what, 42), proof, r["url"]))
-    return out
 
 
 def tools_in(repo):
@@ -146,7 +118,6 @@ def pick_craft(repos):
 
 def fetch():
     user = gql("""query($l:String!){user(login:$l){id name bio createdAt websiteUrl socialAccounts(first:6){nodes{provider url}}
-      pinnedItems(first:6,types:REPOSITORY){nodes{... on Repository{name}}}
       contributionsCollection{contributionCalendar{totalContributions weeks{contributionDays{date contributionCount}}}}}}""", l=LOGIN)["user"]
     since = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=365)).strftime("%Y-%m-%dT%H:%M:%SZ")
     repos = fetch_repos(user["id"], since)
@@ -174,7 +145,6 @@ def fetch():
     links += [("Email", "mailto:" + EMAIL), ("Discord", DISCORD)]
     links.sort(key=lambda k: LINK_ORDER.index(k[0]) if k[0] in LINK_ORDER else len(LINK_ORDER))
     return dict(name=user["name"] or LOGIN, role=user["bio"] or "Software Engineer", links=links, craft=pick_craft(repos),
-                projects=pick_projects(repos, [p["name"] for p in user["pinnedItems"]["nodes"]]),
                 total=calendar["totalContributions"], active=sum(1 for _, n in days if n), longest=longest, best=max(n for _, n in days),
                 weeks=[(w["contributionDays"][0]["date"], sum(d["contributionCount"] for d in w["contributionDays"])) for w in calendar["weeks"]][-52:],
                 grid=grid, langs=[(k, n, counts[k]) for k, n in commits.most_common(6)])
@@ -269,20 +239,21 @@ def art(c, x=40):
     """A psql session: prompt lines, dim table furniture and bold results."""
     bold, out, y = 'font-weight="700"', "", 46
     session = [("SELECT motto", "FROM me;"), " motto", "----------", *MOTTO.split(), "(3 rows)", None,
-               ("SELECT count(bugs)", "FROM prod;"), " count", "-------", "    0", "(1 row, on Fridays)", None]
+               ("SELECT count(bugs)", "FROM prod;"), " count", "-------", "    0", "(1 row, on Fridays)", None,
+               ("SELECT sleep", "FROM week;"), "(0 rows)", None]
     for line in session:
         if line is None:
-            y += 16
+            y += 14
         elif isinstance(line, tuple):
             out += text(x, y, "raza=#", c["acc"], extra=bold)
             for part in line:
                 out += text(x + 74, y, part, c["ink"])
-                y += 27
+                y += 22
         else:
             result = line in MOTTO.split() or line.strip() == "0"
             indent = (len(line) - len(line.lstrip()) + (line in MOTTO.split())) * 9.8
             out += text(x + indent, y, line.strip(), c["ink"] if result else c["mut"], 18 if result else 16, extra=bold if result else "")
-            y += 29
+            y += 24
     out += text(x, y, "raza=#", c["acc"], extra=bold)
     return out + (f'<rect x="{x+76}" y="{y-14}" width="10" height="18" fill="{c["acc"]}">'
                   '<animate attributeName="opacity" values="1;1;0;0" dur="1.2s" repeatCount="indefinite"/></rect>')
@@ -307,27 +278,15 @@ def about(d):
             ("Hobbies.Software", "Losing to my own chess engine")]
 
 
-def shorten(s, room):
-    s = re.sub(r"^(An?|The) ", "", s.strip()).rstrip(".")
-    s = s[:1].upper() + s[1:]
-    if len(s) <= room:
-        return s
-    ends = [m.start() for m in re.finditer(r"(, | with | designed | that | for | written )", s) if 12 <= m.start() <= room]
-    return s[:ends[-1]] if ends else textwrap.shorten(s, room, placeholder="\u2026")
-
-
 def profile(d, c):
     x, out = 365, art(c)
     out += heading(x, 46, 595, d["name"], c)
     for i, (k, v) in enumerate(about(d)):
-        out += leader(x, 67 + i * 21, k, v, c, 595)
-    out += heading(x, 214, 595, "What I build", c)
+        out += leader(x, 77 + i * 30, k, v, c, 595)
+    out += heading(x, 277, 595, "What I build", c)
     for i, (area, claim, tech) in enumerate(d["craft"]):
-        out += leader(x, 235 + i * 21, area, f"{claim} {tech}", c, 595)
-    out += heading(x, 382, 595, "Projects", c)
-    for i, (name, what, proof, _) in enumerate(d["projects"]):
-        out += leader(x, 405 + i * 48, name, what, c, 595) + text(x + 595, 425 + i * 48, proof, c["mut"], 14, "end")
-    return card(548, d["name"], out, c)
+        out += leader(x, 308 + i * 30, area, f"{claim} {tech}", c, 595)
+    return card(514, d["name"], out, c)
 
 
 # Phone cards: 360 wide with 13px type, so nothing shrinks on a small screen.
@@ -344,10 +303,15 @@ def phone_leader(y, key, value, c):
 
 def phone_profile(d, c):
     bold = 'font-weight="700"'
-    out = text(16, 34, "raza=#", c["acc"], 14, extra=bold) + text(74, 34, "SELECT motto FROM me;", c["ink"], 14)
+    def query(y, sql):
+        return text(16, y, "raza=#", c["acc"], 14, extra=bold) + text(74, y, sql, c["ink"], 14)
+    out = query(34, "SELECT motto FROM me;")
     out += "".join(text(16 + i * 92, 60, word, c["ink"], 15, extra=bold) for i, word in enumerate(MOTTO.split()))
-    out += text(16, 82, "(1 row)", c["mut"], 13) + phone_heading(118, d["name"], c)
-    y = 118
+    out += text(16, 82, "(1 row)", c["mut"], 13)
+    out += query(114, "SELECT count(bugs) FROM prod;") + text(16, 140, "0", c["ink"], 15, extra=bold) + text(16, 162, "(1 row, on Fridays)", c["mut"], 13)
+    out += query(194, "SELECT sleep FROM week;") + text(16, 218, "(0 rows)", c["mut"], 13)
+    y = 256
+    out += phone_heading(y, d["name"], c)
     for k, v in about(d):
         y += 22
         out += phone_leader(y, k.split(".")[0], v, c)
@@ -356,12 +320,7 @@ def phone_profile(d, c):
     for area, _, tech in d["craft"]:
         y += 22
         out += phone_leader(y, area, tech, c)
-    y += 36
-    out += phone_heading(y, "Projects", c)
-    for name, what, proof, _ in d["projects"]:
-        out += text(16, y + 24, name, c["acc"], 14, extra=bold) + text(16, y + 43, what, c["ink"], 12.5) + text(16, y + 61, proof, c["mut"], 12.5)
-        y += 66
-    return card(y + 14, d["name"], out, c, 360)
+    return card(y + 22, d["name"], out, c, 360)
 
 
 def phone_activity(d, c):
@@ -384,7 +343,7 @@ def readme(d):
                 f'  <img src="assets/{kind}-light.svg" alt="{escape(alt)}" width="100%">\n</picture></p>\n')
     def row(items):
         return " \u00b7\n  ".join(f'<a href="{escape(url)}">{escape(label)}</a>' for label, url in items)
-    alt = ". ".join([d["name"]] + [f"{k}: {v}" for k, v in about(d)] + ["I build: " + "; ".join(f"{k}, {claim} {tech}" for k, claim, tech in d["craft"])] + [f"{n}: {a.rstrip('.')}" for n, a, _, _ in d["projects"]])
+    alt = ". ".join([d["name"]] + [f"{k}: {v}" for k, v in about(d)] + ["I build: " + "; ".join(f"{k}, {claim} {tech}" for k, claim, tech in d["craft"])])
     return "\n".join([
         "<!-- Generated by scripts/build.py. Edit that file, not this one. -->",
         picture("profile", alt),
@@ -416,4 +375,4 @@ if __name__ == "__main__":
     for path, body in files.items():
         with open(os.path.join(root, path), "w", encoding="utf-8") as f:
             f.write(body)
-    print(json.dumps({"projects": data["projects"], "craft": data["craft"]}, indent=1))
+    print(json.dumps({"craft": data["craft"]}, indent=1))
