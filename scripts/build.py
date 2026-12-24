@@ -149,7 +149,7 @@ def pick_craft(repos):
 
 
 def fetch():
-    user = gql("""query($l:String!){user(login:$l){id bio createdAt websiteUrl socialAccounts(first:6){nodes{provider url}}
+    user = gql("""query($l:String!){user(login:$l){id bio createdAt websiteUrl repositories(privacy:PUBLIC,ownerAffiliations:OWNER){totalCount} socialAccounts(first:6){nodes{provider url}}
       pinnedItems(first:6,types:REPOSITORY){nodes{... on Repository{name}}}
       contributionsCollection{contributionCalendar{totalContributions weeks{contributionDays{date contributionCount}}}}}}""", l=LOGIN)["user"]
     since = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=365)).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -180,7 +180,7 @@ def fetch():
                 projects=pick_projects(repos, [p["name"] for p in user["pinnedItems"]["nodes"]]),
                 total=calendar["totalContributions"], active=sum(1 for _, n in days if n), longest=longest, best=max(n for _, n in days),
                 weeks=[(w["contributionDays"][0]["date"], sum(d["contributionCount"] for d in w["contributionDays"])) for w in calendar["weeks"]][-52:],
-                repos=len(repos), grid=grid, langs=[(k, n, counts[k]) for k, n in commits.most_common(6)])
+                repos=user["repositories"]["totalCount"], grid=grid, langs=[(k, n, counts[k]) for k, n in commits.most_common(6)])
 
 
 def text(x, y, s, fill, size=16, anchor="start", extra=""):
