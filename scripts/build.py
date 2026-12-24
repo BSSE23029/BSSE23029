@@ -7,6 +7,7 @@ import datetime as dt
 import glob
 import hashlib
 import json
+import math
 import os
 import re
 import time
@@ -17,9 +18,16 @@ LOGIN = "BSSE23029"
 TZ = dt.timezone(dt.timedelta(hours=5))
 FONT = "font-family=\"ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace\""
 THEMES = {
-    "dark": dict(bg="#161b22", ink="#e6edf3", mut="#9198a1", dot="#484f58", acc="#7ee787", bar="#2ea043", bd="#30363d"),
-    "light": dict(bg="#f6f8fa", ink="#1f2328", mut="#59636e", dot="#b7bfc8", acc="#1a7f37", bar="#2da44e", bd="#d1d9e0"),
+    "dark": dict(bg="#161b22", ink="#e6edf3", mut="#9198a1", dot="#484f58", acc="#7ee787", bar="#2ea043", bd="#30363d", kw="#ff7b72", fn="#d2a8ff", num="#79c0ff",
+                 sky=("#262c36", "#0e4429", "#006d32", "#26a641", "#39d353")),
+    "light": dict(bg="#f6f8fa", ink="#1f2328", mut="#59636e", dot="#b7bfc8", acc="#1a7f37", bar="#2da44e", bd="#d1d9e0", kw="#cf222e", fn="#8250df", num="#0550ae",
+                  sky=("#dfe4ea", "#aceebb", "#4ac26b", "#2da44e", "#116329")),
 }
+# Motion runs once on load, except the cursor, and is off for people who prefer reduced motion.
+CSS = ("@keyframes on{from{opacity:0}}@keyframes wipe{from{transform:scaleX(1)}}@keyframes grow{from{transform:scaleY(0)}}@keyframes blink{50%{opacity:0}}"
+       ".on{animation:on .01s both}.wipe{transform-box:fill-box;transform-origin:100% 50%;transform:scaleX(0);animation:wipe both}"
+       ".grow{transform-box:fill-box;transform-origin:50% 100%;animation:grow .7s cubic-bezier(.2,.8,.2,1) both}.blink{animation:blink 1.1s steps(1) infinite}"
+       "@media(prefers-reduced-motion:reduce){*{animation:none!important}}")
 # Hand-written: words and facts about me that no API knows. Everything that can change by itself is fetched.
 MOTTO = "Dreamed. Coded. Shipped."
 FIRST_COMMIT = dt.date(2023, 10, 30)  # first commit on GitHub, in PF-Project_Real-Estate
@@ -143,8 +151,7 @@ def fetch():
             grid[t.weekday()][t.hour] += 1
     return dict(name=user["name"] or LOGIN, role=user["bio"] or "Software Engineer", craft=pick_craft(repos),
                 total=calendar["totalContributions"], active=sum(1 for _, n in days if n), longest=longest, best=max(n for _, n in days),
-                weeks=[(w["contributionDays"][0]["date"], sum(d["contributionCount"] for d in w["contributionDays"])) for w in calendar["weeks"]][-52:],
-                grid=grid, langs=[(k, n, counts[k]) for k, n in commits.most_common(6)])
+                days=days, grid=grid, langs=[(k, n, counts[k]) for k, n in commits.most_common(6)])
 
 
 def text(x, y, s, fill, size=16, anchor="start", extra=""):
@@ -154,22 +161,6 @@ def text(x, y, s, fill, size=16, anchor="start", extra=""):
 def heading(x, y, width, s, c):
     start = x + len(s) * 9.9 + 12
     return text(x, y, s, c["ink"], extra='font-weight="700"') + f'<path d="M{start:.0f} {y-5}H{x+width}" stroke="{c["dot"]}"/>'
-
-
-def columns(x, base, width, height, values, labels, c, gap=2):
-    """Column chart: thin baseline, rounded tops, only the peak is numbered."""
-    top, step, out = max(values) or 1, width / len(values), ""
-    for i, v in enumerate(values):
-        h, w, left = v / top * height, step - gap, x + i * step
-        if v:
-            h = max(h, 2)
-            r = min(3, h, w / 2)
-            out += f'<path d="M{left:.1f} {base}v{-(h-r):.1f}q0 {-r:.1f} {r:.1f} {-r:.1f}h{w-2*r:.1f}q{r:.1f} 0 {r:.1f} {r:.1f}v{h-r:.1f}z" fill="{c["bar"]}"/>'
-        if labels[i]:
-            out += text(left + w / 2, base + 19, labels[i], c["mut"], 13, "middle")
-    i = values.index(max(values))
-    out += text(x + i * step + (step - gap) / 2, base - height - 7, f"{values[i]:,}", c["ink"], 13, "middle")
-    return out + f'<path d="M{x} {base+.5}H{x+width}" stroke="{c["dot"]}"/>'
 
 
 def leader(x, y, key, value, c, width):
@@ -208,52 +199,110 @@ def heatmap(x, y, width, grid, c):
 def card(height, label, body, c, width=1000):
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" role="img" aria-label="{escape(label)}">'
             f'<rect x="1" y="1" width="{width-2}" height="{height-2}" rx="12" fill="{c["bg"]}" stroke="{c["bd"]}" stroke-width="1.5"/>'
-            f'<g {FONT}>{body}</g></svg>\n')
+            f'<style>{CSS}</style><g {FONT}>{body}</g></svg>\n')
 
 
 def facts(d):
-    return [("Contributions", f'{d["total"]:,}'), ("Active days", d["active"]), ("Longest streak", f'{d["longest"]} days'), ("Best day", d["best"])]
+    return [(d["active"], "days active"), (d["longest"], "day streak"), (d["best"], "in one day")]
 
 
-def months(d):
-    """A month name above the first week of each month, blank elsewhere."""
-    dates = [date for date, _ in d["weeks"]]
-    return [""] + [dt.date.fromisoformat(b).strftime("%b") if a[5:7] != b[5:7] else "" for a, b in zip(dates, dates[1:])]
+def skyline(x, y, days, c, week, day, peak, label_size=13):
+    """The year as towers, one per day. week and day are the screen steps of the two ground axes."""
+    top = max(n for _, n in days) or 1
+    busy = sorted(n for _, n in days if n) or [1]
+    marks = [busy[int(len(busy) * q)] for q in (.35, .65, .88)]
+    out, last = "", None
+
+    def point(w, d, h=0):
+        return f"{x+w*week[0]+d*day[0]:.1f} {y+w*week[1]+d*day[1]-h:.1f}"
+
+    def face(points, fill, shade=0):
+        path = f'd="M{"L".join(points)}z"'
+        return f'<path {path} fill="{fill}"/>' + (f'<path {path} fill-opacity="{shade}"/>' if shade else "")
+    for i, (date, n) in enumerate(days):
+        w, d = divmod(i, 7)
+        w1, d1 = w + .86, d + .86
+        color = c["sky"][1 + sum(n > m for m in marks)] if n else c["sky"][0]
+        h = 3 + math.sqrt(n / top) * peak if n else 0
+        roof = face([point(w, d, h), point(w1, d, h), point(w1, d1, h), point(w, d1, h)], color)
+        if n:
+            left = face([point(w, d1, h), point(w1, d1, h), point(w1, d1), point(w, d1)], color, .18)
+            right = face([point(w1, d, h), point(w1, d1, h), point(w1, d1), point(w1, d)], color, .38)
+            out += f'<g class="grow" style="animation-delay:{w*.028+d*.015:.2f}s">{left}{right}{roof}</g>'
+        else:
+            out += roof
+        if d == 0:
+            month = date[5:7]
+            if last and month != last and w < 51 and (label_size > 12 or int(month) % 2):
+                lx, ly = point(w, 7.9).split()
+                out += text(float(lx), float(ly) + 12, dt.date.fromisoformat(date).strftime("%b"), c["mut"], label_size)
+            last = month
+    return out
 
 
 def activity(d, c):
-    out = heading(40, 46, 290, "The past year", c)
-    out += "".join(leader(40, 80 + i * 27, k, v, c, 290) for i, (k, v) in enumerate(facts(d)))
-    out += heading(370, 46, 590, "Contributions by week", c)
-    out += columns(370, 188, 590, 100, [n for _, n in d["weeks"]], months(d), c, 2)
-    out += heading(40, 258, 290, "Public languages", c) + languages(40, 304, 290, d["langs"], c)
-    out += heading(370, 258, 590, "When I commit (public repos)", c) + heatmap(370, 280, 590, d["grid"], c)
+    bold = 'font-weight="700"'
+    out = heading(40, 46, 920, "The past year", c) + skyline(108, 196, d["days"], c, (15.4, 2.5), (-7, 6.6), 128)
+    out += text(40, 104, f'{d["total"]:,}', c["ink"], 46, extra=bold) + text(42, 128, "contributions", c["mut"], 15)
+    for i, (value, label) in enumerate(facts(d)):
+        out += text(250 + i * 130, 104, value, c["acc"], 28, extra=bold) + text(250 + i * 130, 128, label, c["mut"], 14)
+    out += heading(40, 440, 290, "Public languages", c) + languages(40, 486, 290, d["langs"], c)
+    out += heading(370, 440, 590, "When I commit (public repos)", c) + heatmap(370, 462, 590, d["grid"], c)
     label = f'{d["total"]} contributions in the past year. Commits by language: ' + ", ".join(f"{k} {n}" for k, n, _ in d["langs"])
-    return card(450, label, out, c)
+    return card(630, label, out, c)
+
+
+def sql(line, c):
+    """Splits a line of SQL into (words, color) parts."""
+    return [(w, c["kw"] if w in ("SELECT", "FROM") else c["fn"] if w == "count" else c["ink"]) for w in re.findall(r"SELECT|FROM|count(?=\()|(?:(?!SELECT|FROM|count\().)+", line)]
+
+
+class Session:
+    """Lays out a psql session and times it so the queries type themselves."""
+
+    def __init__(self, c, size, advance):
+        self.c, self.size, self.advance, self.t, self.out = c, size, advance, .4, ""
+
+    def type(self, x, y, line):
+        n = len(line)
+        spans = "".join(f'<tspan fill="{color}">{escape(words)}</tspan>' for words, color in sql(line, self.c))
+        self.out += f'<text x="{x}" y="{y}" font-size="{self.size}" xml:space="preserve">{spans}</text>'
+        self.out += (f'<rect class="wipe" x="{x-1}" y="{y-self.size+1}" width="{n*self.advance+6:.0f}" height="{self.size+4}" fill="{self.c["bg"]}" '
+                     f'style="animation-duration:{n*.055:.2f}s;animation-delay:{self.t:.2f}s;animation-timing-function:steps({n})"/>')
+        self.t += n * .055 + .12
+
+    def show(self, body, pause=.09):
+        self.out += f'<g class="on" style="animation-delay:{self.t:.2f}s">{body}</g>'
+        self.t += pause
+
+    def prompt(self, x, y):
+        self.show(text(x, y, "raza=#", self.c["acc"], self.size, extra='font-weight="700"'), .25)
 
 
 def art(c, x=40):
-    """A psql session: prompt lines, dim table furniture and bold results."""
-    bold, out, y = 'font-weight="700"', "", 46
-    session = [("SELECT motto", "FROM me;"), " motto", "----------", *MOTTO.split(), "(3 rows)", None,
-               ("SELECT count(bugs)", "FROM prod;"), " count", "-------", "    0", "(1 row, on Fridays)", None,
-               ("SELECT sleep", "FROM week;"), "(0 rows)", None]
-    for line in session:
-        if line is None:
-            y += 14
-        elif isinstance(line, tuple):
-            out += text(x, y, "raza=#", c["acc"], extra=bold)
-            for part in line:
-                out += text(x + 74, y, part, c["ink"])
-                y += 22
-        else:
-            result = line in MOTTO.split() or line.strip() == "0"
-            indent = (len(line) - len(line.lstrip()) + (line in MOTTO.split())) * 9.8
-            out += text(x + indent, y, line.strip(), c["ink"] if result else c["mut"], 18 if result else 16, extra=bold if result else "")
+    bold, y, s = 'font-weight="700"', 46, Session(c, 16, 9.8)
+    session = [(("SELECT motto", "FROM me;"), [" motto", "----------", *MOTTO.split(), "(3 rows)"]),
+               (("SELECT count(bugs)", "FROM prod;"), [" count", "-------", "0", "(1 row, on Fridays)"]),
+               (("SELECT sleep", "FROM week;"), ["(0 rows)"])]
+    for query, result in session:
+        s.prompt(x, y)
+        for line in query:
+            s.type(x + 74, y, line)
+            y += 22
+        s.t += .25
+        for line in result:
+            if line in MOTTO.split():
+                s.show(text(x + 10, y, line, c["ink"], 18, extra=bold), .28)
+            elif line == "0":
+                s.show(text(x + 39, y, line, c["num"], 18, extra=bold), .28)
+            else:
+                s.show(text(x + (10 if line[0] == " " else 0), y, line.strip(), c["mut"]))
             y += 24
-    out += text(x, y, "raza=#", c["acc"], extra=bold)
-    return out + (f'<rect x="{x+76}" y="{y-14}" width="10" height="18" fill="{c["acc"]}">'
-                  '<animate attributeName="opacity" values="1;1;0;0" dur="1.2s" repeatCount="indefinite"/></rect>')
+        y += 14
+        s.t += .45
+    s.prompt(x, y)
+    s.show(f'<rect class="blink" x="{x+76}" y="{y-14}" width="10" height="18" fill="{c["acc"]}"/>')
+    return s.out
 
 
 def uptime(today):
@@ -282,7 +331,7 @@ def profile(d, c):
         out += leader(x, 77 + i * 30, k, v, c, 595)
     out += heading(x, 277, 595, "What I build", c)
     for i, (area, claim, tech) in enumerate(d["craft"]):
-        out += leader(x, 308 + i * 30, area, f"{claim} {tech}", c, 595)
+        out += leader(x, 308 + i * 30, area, f"{claim} {tech}", c, 595).replace(f"{tech}</text>", f'<tspan fill="{c["num"]}">{tech}</tspan></text>')
     return card(514, d["name"], out, c)
 
 
@@ -300,13 +349,20 @@ def phone_leader(y, key, value, c):
 
 def phone_profile(d, c):
     bold = 'font-weight="700"'
-    def query(y, sql):
-        return text(16, y, "raza=#", c["acc"], 14, extra=bold) + text(74, y, sql, c["ink"], 14)
-    out = query(34, "SELECT motto FROM me;")
-    out += "".join(text(16 + i * 92, 60, word, c["ink"], 15, extra=bold) for i, word in enumerate(MOTTO.split()))
-    out += text(16, 82, "(1 row)", c["mut"], 13)
-    out += query(114, "SELECT count(bugs) FROM prod;") + text(16, 140, "0", c["ink"], 15, extra=bold) + text(16, 162, "(1 row, on Fridays)", c["mut"], 13)
-    out += query(194, "SELECT sleep FROM week;") + text(16, 218, "(0 rows)", c["mut"], 13)
+    s = Session(c, 14, 8.6)
+    s.prompt(16, 34)
+    s.type(74, 34, "SELECT motto FROM me;")
+    for i, word in enumerate(MOTTO.split()):
+        s.show(text(16 + i * 92, 60, word, c["ink"], 15, extra=bold), .28)
+    s.show(text(16, 82, "(1 row)", c["mut"], 13), .45)
+    s.prompt(16, 114)
+    s.type(74, 114, "SELECT count(bugs) FROM prod;")
+    s.show(text(16, 140, "0", c["num"], 15, extra=bold), .28)
+    s.show(text(16, 162, "(1 row, on Fridays)", c["mut"], 13), .45)
+    s.prompt(16, 194)
+    s.type(74, 194, "SELECT sleep FROM week;")
+    s.show(text(16, 218, "(0 rows)", c["mut"], 13))
+    out = s.out
     y = 256
     out += phone_heading(y, d["name"], c)
     for k, v in about(d):
@@ -316,17 +372,19 @@ def phone_profile(d, c):
     out += phone_heading(y, "What I build", c)
     for area, _, tech in d["craft"]:
         y += 22
-        out += phone_leader(y, area, tech, c)
+        out += phone_leader(y, area, tech, c).replace(f'fill="{c["ink"]}"', f'fill="{c["num"]}"')
     return card(y + 22, d["name"], out, c, 360)
 
 
 def phone_activity(d, c):
+    bold = 'font-weight="700"'
     out = phone_heading(34, "The past year", c)
-    out += "".join(phone_leader(58 + i * 22, k, v, c) for i, (k, v) in enumerate(facts(d)))
-    labels = [m if m and int(date[5:7]) % 2 else "" for m, (date, _) in zip(months(d), d["weeks"])]
-    out += phone_heading(160, "Contributions by week", c) + columns(16, 270, 328, 80, [n for _, n in d["weeks"]], labels, c, 1.5)
-    out += phone_heading(324, "Public languages", c) + languages(16, 370, 328, d["langs"], c)
-    y = 370 + len(d["langs"]) * 24 + 14
+    out += text(16, 78, f'{d["total"]:,}', c["ink"], 34, extra=bold) + text(16, 98, "contributions", c["mut"], 13)
+    for i, (value, label) in enumerate(facts(d)):
+        out += text(16 + i * 112, 132, value, c["acc"], 22, extra=bold) + text(16 + i * 112, 150, label, c["mut"], 13)
+    out += skyline(42, 206, d["days"], c, (5.55, 1.0), (-3.4, 3.6), 62, 12)
+    out += phone_heading(326, "Public languages", c) + languages(16, 372, 328, d["langs"], c)
+    y = 372 + len(d["langs"]) * 24 + 14
     out += phone_heading(y, "When I commit (public)", c) + heatmap(16, y + 16, 328, d["grid"], c)
     return card(y + 184, f'{d["total"]:,} contributions in the past year', out, c, 360)
 
