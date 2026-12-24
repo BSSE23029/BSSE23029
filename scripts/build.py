@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 import os
+import random
 import re
 import time
 import urllib.request
@@ -19,14 +20,15 @@ TZ = dt.timezone(dt.timedelta(hours=5))
 FONT = "font-family=\"ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace\""
 THEMES = {
     "dark": dict(bg="#161b22", ink="#e6edf3", mut="#9198a1", dot="#484f58", acc="#7ee787", bar="#2ea043", bd="#30363d", kw="#ff7b72", fn="#d2a8ff", num="#79c0ff",
-                 sky=("#262c36", "#0e4429", "#006d32", "#26a641", "#39d353")),
+                 sky=("#262c36", "#0e4429", "#006d32", "#26a641", "#39d353"), glow="#f2ffe9", shade=(.32, .52), moon="#e6edd8"),
     "light": dict(bg="#f6f8fa", ink="#1f2328", mut="#59636e", dot="#b7bfc8", acc="#1a7f37", bar="#2da44e", bd="#d1d9e0", kw="#cf222e", fn="#8250df", num="#0550ae",
-                  sky=("#dfe4ea", "#aceebb", "#4ac26b", "#2da44e", "#116329")),
+                  sky=("#dfe4ea", "#aceebb", "#4ac26b", "#2da44e", "#116329"), glow="#f4fff2", shade=(.18, .38), moon="#9aa4af"),
 }
 # Motion runs once on load, except the cursor, and is off for people who prefer reduced motion.
 CSS = ("@keyframes on{from{opacity:0}}@keyframes wipe{from{transform:scaleX(1)}}@keyframes grow{from{transform:scaleY(0)}}@keyframes blink{50%{opacity:0}}"
        ".on{animation:on .01s both}.wipe{transform-box:fill-box;transform-origin:100% 50%;transform:scaleX(0);animation:wipe both}"
        ".grow{transform-box:fill-box;transform-origin:50% 100%;animation:grow .7s cubic-bezier(.2,.8,.2,1) both}.blink{animation:blink 1.1s steps(1) infinite}"
+       ".twinkle{animation:twinkle 4s ease-in-out infinite}@keyframes twinkle{50%{opacity:.15}}"
        "@media(prefers-reduced-motion:reduce){*{animation:none!important}}")
 # Hand-written: words and facts about me that no API knows. Everything that can change by itself is fetched.
 MOTTO = "Dreamed. Coded. Shipped."
@@ -172,12 +174,12 @@ def leader(x, y, key, value, c, width):
 
 
 def languages(x, y, width, data, c):
-    top = max(n for _, n, _ in data) or 1
-    out = text(x + width - 44, y - 24, "commits", c["mut"], 12, "end") + text(x + width, y - 24, "repos", c["mut"], 12, "end")
+    """Query rows with bars made of terminal blocks."""
+    top, blocks, out = max(n for _, n, _ in data) or 1, int((width - 178) // 9), text(x + width - 42, y - 20, "commits", c["mut"], 12, "end") + text(x + width, y - 20, "repos", c["mut"], 12, "end")
     for i, (name, n, repos) in enumerate(data):
-        yy = y + i * 24
-        out += text(x, yy, name.replace(" Notebook", ""), c["ink"], 14) + f'<rect x="{x+92}" y="{yy-10}" width="{max(n/top*(width-172), 3):.1f}" height="11" rx="3" fill="{c["bar"]}"/>'
-        out += text(x + width - 44, yy, n, c["ink"], 13, "end") + text(x + width, yy, repos, c["mut"], 13, "end")
+        yy, full = y + i * 22, max(round(n / top * blocks), 1)
+        out += text(x, yy, name.replace(" Notebook", ""), c["ink"], 14) + text(x + width - 42, yy, n, c["ink"], 14, "end") + text(x + width, yy, repos, c["mut"], 14, "end")
+        out += f'<path d="M{x+98} {yy-5}h{full*9-1.5}" stroke="{c["bar"]}" stroke-width="12" stroke-dasharray="7.5 1.5"/>'
     return out
 
 
@@ -190,7 +192,7 @@ def heatmap(x, y, width, grid, c):
         for h, n in enumerate(row):
             level = 1 + sum(n > seen[int(len(seen) * q)] for q in (.4, .7, .9)) if n else 0
             fill = f'fill="{c["bar"]}" fill-opacity="{shade[level]}"' if n else f'fill="{c["dot"]}" fill-opacity=".22"'
-            out += f'<rect x="{x+42+h*step:.1f}" y="{y+r*19}" width="{step-3:.1f}" height="16" rx="3" {fill}/>'
+            out += f'<rect x="{x+42+h*step:.1f}" y="{y+r*19}" width="{step-3:.1f}" height="16" {fill}/>'
     for h in (0, 6, 12, 18, 23):
         out += text(x + 42 + h * step + (step - 3) / 2, y + 7 * 19 + 14, f"{h:02}", c["mut"], 13, "middle")
     return out
@@ -206,7 +208,26 @@ def facts(d):
     return [(d["active"], "days active"), (d["longest"], "day streak"), (d["best"], "in one day")]
 
 
-def skyline(x, y, days, c, week, day, peak, label_size=13):
+def night(c, box, moon, pixel, busy, count):
+    """Stars typed as characters and a moon made of terminal blocks. busy(x, y) says where not to put a star."""
+    r, out, (x0, y0, x1, y1), (mx, my) = random.Random(11), "", box, moon
+    for row in range(11):
+        cells = [k for k in range(11) if math.hypot(k - 5, row - 5) < 5.4 and math.hypot(k - 2.2, row - 3.4) > 4.7]
+        if cells:
+            out += f'<rect x="{mx+cells[0]*pixel}" y="{my+row*pixel}" width="{len(cells)*pixel}" height="{pixel}" shape-rendering="crispEdges" fill="{c["moon"]}"/>'
+    stars = []
+    while count:
+        x, y = r.uniform(x0, x1), r.uniform(y0, y1)
+        if busy(x, y) or (mx - 14 < x < mx + pixel * 11 + 8 and my - 8 < y < my + pixel * 11 + 14) or any(math.hypot(x - a, y - b) < 26 for a, b in stars):
+            continue
+        stars.append((x, y))
+        twinkle = f'class="twinkle" style="animation-delay:-{count%7*.6:.1f}s"' if count % 3 == 0 else ""
+        out += text(round(x), round(y), r.choice("...+*"), c["mut"], 12, extra=twinkle)
+        count -= 1
+    return out
+
+
+def skyline(x, y, days, c, week, day, peak, label_size=13, start=0):
     """The year as towers, one per day. week and day are the screen steps of the two ground axes."""
     top = max(n for _, n in days) or 1
     busy = sorted(n for _, n in days if n) or [1]
@@ -219,6 +240,16 @@ def skyline(x, y, days, c, week, day, peak, label_size=13):
     def face(points, fill, shade=0):
         path = f'd="M{"L".join(points)}z"'
         return f'<path {path} fill="{fill}"/>' + (f'<path {path} fill-opacity="{shade}"/>' if shade else "")
+
+    def windows(w, d, h, date):
+        """Two columns of windows on the front of a tower, most of them lit."""
+        r, path, step = random.Random(date), "", week[0] * .44
+        for row in range(int((h - step * .5) / step)):
+            for a in (.14, .49):
+                if r.random() < .68:
+                    wx, wy = map(float, point(w + a, d, h - step * .6 - row * step).split())
+                    path += f"M{wx:.1f} {wy:.1f}l{week[0]*.21:.1f} {week[1]*.21:.1f}v{step*.55:.1f}l{-week[0]*.21:.1f} {-week[1]*.21:.1f}z"
+        return f'<path d="{path}" fill="{c["glow"]}" fill-opacity=".9"/>' if path else ""
     for i, (date, n) in enumerate(days):
         w, d = divmod(i, 7)
         w1, d1 = w + .86, d + .86
@@ -226,9 +257,9 @@ def skyline(x, y, days, c, week, day, peak, label_size=13):
         h = 3 + math.sqrt(n / top) * peak if n else 0
         roof = face([point(w, d, h), point(w1, d, h), point(w1, d1, h), point(w, d1, h)], color)
         if n:
-            left = face([point(w, d1, h), point(w1, d1, h), point(w1, d1), point(w, d1)], color, .18)
-            right = face([point(w1, d, h), point(w1, d1, h), point(w1, d1), point(w1, d)], color, .38)
-            out += f'<g class="grow" style="animation-delay:{w*.028+d*.015:.2f}s">{left}{right}{roof}</g>'
+            left = face([point(w, d1, h), point(w1, d1, h), point(w1, d1), point(w, d1)], color, c["shade"][0]) + windows(w, d1, h, date)
+            right = face([point(w1, d, h), point(w1, d1, h), point(w1, d1), point(w1, d)], color, c["shade"][1])
+            out += f'<g class="grow" style="animation-delay:{start+w*.028+d*.015:.2f}s">{left}{right}{roof}</g>'
         else:
             out += roof
         if d == 0:
@@ -240,16 +271,37 @@ def skyline(x, y, days, c, week, day, peak, label_size=13):
     return out
 
 
+def result(s, x, y, d, columns, sizes, gap):
+    """One psql result row: headers, a dashed rule, then the numbers."""
+    c, bold = s.c, 'font-weight="700"'
+    rows = [(f'{d["total"]:,}', "contributions")] + facts(d)
+    end = columns[-1] + len(rows[-1][1]) * sizes[0] * .61
+    head = f'<path d="M{x} {y+11}H{end:.0f}" stroke="{c["mut"]}" stroke-dasharray="{sizes[0]*.5:.1f} {sizes[0]*.12:.1f}"/>'
+    head += "".join(text(at, y, label, c["mut"], sizes[0]) for at, (_, label) in zip(columns, rows))
+    head += "".join(f'<path d="M{at-gap} {y-12}V{y+gap*.6+sizes[1]:.0f}" stroke="{c["dot"]}"/>' for at in columns[1:])
+    s.show(head, .15)
+    for i, (at, (value, _)) in enumerate(zip(columns, rows)):
+        s.show(text(at, y + 14 + sizes[1], value, c["acc"] if i else c["ink"], sizes[1], extra=bold), .12)
+
+
 def activity(d, c):
-    bold = 'font-weight="700"'
-    out = heading(40, 46, 920, "The past year", c) + skyline(108, 196, d["days"], c, (15.4, 2.5), (-7, 6.6), 128)
-    out += text(40, 104, f'{d["total"]:,}', c["ink"], 46, extra=bold) + text(42, 128, "contributions", c["mut"], 15)
-    for i, (value, label) in enumerate(facts(d)):
-        out += text(250 + i * 130, 104, value, c["acc"], 28, extra=bold) + text(250 + i * 130, 128, label, c["mut"], 14)
-    out += heading(40, 440, 290, "Public languages", c) + languages(40, 486, 290, d["langs"], c)
-    out += heading(370, 440, 590, "When I commit (public repos)", c) + heatmap(370, 462, 590, d["grid"], c)
+    s = Session(c, 16, 9.8)
+    s.prompt(40, 46)
+    s.type(114, 46, "SELECT * FROM past_year;")
+    result(s, 40, 76, d, (48, 212, 356, 490), (15, 34), 16)
+    s.show(text(40, 154, "(1 row)", c["mut"], 15))
+    grow = s.t
+    back = lambda x, y: (x < 640 and y < 172) or y > 222 + (x - 108) / 15.4 * 2.5
+    sky = night(c, (44, 40, 950, 380), (888, 32), 5, back, 44) + skyline(108, 236, d["days"], c, (15.4, 2.5), (-7, 6.6), 124, 13, grow)
+    s.t += 1.6
+    for x, line, source, body, foot in ((40, "SELECT languages", "FROM public.repos;", languages(40, 522, 290, d["langs"], c), f'({len(d["langs"])} rows)'),
+                                (370, "SELECT hours", "FROM public.commits;", heatmap(370, 510, 590, d["grid"], c), "")):
+        s.prompt(x, 464)
+        s.type(x + 74, 464, line)
+        s.type(x + 74, 486, source)
+        s.show(body + text(x, 522 + len(d["langs"]) * 22, foot, c["mut"], 15))
     label = f'{d["total"]} contributions in the past year. Commits by language: ' + ", ".join(f"{k} {n}" for k, n, _ in d["langs"])
-    return card(630, label, out, c)
+    return card(684, label, sky + s.out, c)
 
 
 def sql(line, c):
@@ -377,16 +429,23 @@ def phone_profile(d, c):
 
 
 def phone_activity(d, c):
-    bold = 'font-weight="700"'
-    out = phone_heading(34, "The past year", c)
-    out += text(16, 78, f'{d["total"]:,}', c["ink"], 34, extra=bold) + text(16, 98, "contributions", c["mut"], 13)
-    for i, (value, label) in enumerate(facts(d)):
-        out += text(16 + i * 112, 132, value, c["acc"], 22, extra=bold) + text(16 + i * 112, 150, label, c["mut"], 13)
-    out += skyline(42, 206, d["days"], c, (5.55, 1.0), (-3.4, 3.6), 62, 12)
-    out += phone_heading(326, "Public languages", c) + languages(16, 372, 328, d["langs"], c)
-    y = 372 + len(d["langs"]) * 24 + 14
-    out += phone_heading(y, "When I commit (public)", c) + heatmap(16, y + 16, 328, d["grid"], c)
-    return card(y + 184, f'{d["total"]:,} contributions in the past year', out, c, 360)
+    s = Session(c, 12.5, 7.6)
+
+    def query(y, line):
+        s.prompt(16, y)
+        s.type(70, y, line)
+    query(34, "SELECT * FROM past_year;")
+    result(s, 16, 58, d, (16, 115, 201, 280), (10.5, 21), 8)
+    grow = s.t
+    back = lambda x, y: y > 134 + (x - 42) / 5.55
+    sky = night(c, (20, 112, 340, 180), (308, 106), 3, back, 12) + skyline(42, 186, d["days"], c, (5.55, 1.0), (-3.4, 3.6), 62, 12, grow)
+    s.t += 1.6
+    query(302, "SELECT languages FROM public.repos;")
+    s.show(languages(16, 342, 328, d["langs"], c))
+    y = 342 + len(d["langs"]) * 22 + 14
+    query(y, "SELECT hours FROM public.commits;")
+    s.show(heatmap(16, y + 16, 328, d["grid"], c))
+    return card(y + 184, f'{d["total"]:,} contributions in the past year', sky + s.out, c, 360)
 
 
 def readme(d):
@@ -395,7 +454,7 @@ def readme(d):
                 f'  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/{kind}-phone-dark.svg">\n'
                 f'  <source media="(max-width: 600px)" srcset="assets/{kind}-phone-light.svg">\n'
                 f'  <source media="(prefers-color-scheme: dark)" srcset="assets/{kind}-dark.svg">\n'
-                f'  <img src="assets/{kind}-light.svg" alt="{escape(alt)}" width="100%">\n</picture></p>\n')
+                f'  <img src="assets/{kind}-light.svg" alt="{escape(alt)}" width="780">\n</picture></p>\n')
     def row(items):
         return " \u00b7\n  ".join(f'<a href="{escape(url)}">{escape(label)}</a>' for label, url in items)
     alt = ". ".join([d["name"]] + [f"{k}: {v}" for k, v in about(d)] + ["I build: " + "; ".join(f"{k}, {claim} {tech}" for k, claim, tech in d["craft"])])
