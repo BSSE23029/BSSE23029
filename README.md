@@ -3,14 +3,14 @@
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/profile-phone-dark.svg">
   <source media="(max-width: 600px)" srcset="assets/profile-phone-light.svg">
   <source media="(prefers-color-scheme: dark)" srcset="assets/profile-dark.svg">
-  <img src="assets/profile-light.svg" alt="Mukarram Raza. Role: Software Engineer. Focus: Systems and backend, some ML. OS: macOS, Linux. Uptime: 3 years, 1 month, 24 days. IDE: VS Code 1.151.1. Hobbies.Software: Go that plays chess, RISC-V for fun. I build: Systems, Engines and protocols in Rust, Go, C++; Databases, Schema to query in SQL, Redis, MongoDB; Web, Front to back in JavaScript, TypeScript, React; Mobile, Screen to server in Flutter, React Native; AI, Models on real data with Python, LangChain, PyTorch; Cloud, Containers to serverless on Docker, AWS, Kubernetes. Chess-Go: Rules, engine, terminal UI and online play. Portunus: BitTorrent-compatible P2P engine in Rust. Netscope: Passive, layer-by-layer traffic dissector" width="100%">
+  <img src="assets/profile-light.svg" alt="Mukarram Raza. Role: Software Engineer. Focus: Learning systems, backend and ML. OS: macOS, Linux. Uptime: 3 years, 1 month, 24 days. IDE: VS Code 1.151.1. Hobbies.Software: Go that plays chess, RISC-V for fun. I build: Systems, Engines and protocols in Rust, Go, C++; Databases, Schema to query in SQL, Redis, MongoDB; Web, Front to back in JavaScript, TypeScript, React; Mobile, Screen to server in Flutter, React Native; AI, Models on real data with Python, LangChain, PyTorch; Cloud, Containers to serverless on Docker, AWS, Kubernetes. TB Classifier: VGG16 Transfer Learning for TB Detection. URL Shortener: AWS Serverless URL Shortener. Chess-Go: Rules, engine, terminal UI and online play" width="100%">
 </picture></p>
 
 <p align="center">
   <b>Work:</b>
-  <a href="https://github.com/BSSE23029/chess-go">Chess-Go</a> ·
-  <a href="https://github.com/BSSE23029/portunus">Portunus</a> ·
-  <a href="https://github.com/BSSE23029/netscope">Netscope</a>
+  <a href="https://github.com/BSSE23029/VGG16-Transfer-Learning">TB Classifier</a> ·
+  <a href="https://github.com/BSSE23029/aws_url_shortner">URL Shortener</a> ·
+  <a href="https://github.com/BSSE23029/chess-go">Chess-Go</a>
   <br>
   <b>Find me:</b>
   <a href="https://www.linkedin.com/in/mukarram-raza">LinkedIn</a> ·
@@ -26,5 +26,5 @@
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/activity-phone-dark.svg">
   <source media="(max-width: 600px)" srcset="assets/activity-phone-light.svg">
   <source media="(prefers-color-scheme: dark)" srcset="assets/activity-dark.svg">
-  <img src="assets/activity-light.svg" alt="3,555 GitHub contributions in the past year, by week, language and hour" width="100%">
+  <img src="assets/activity-light.svg" alt="3,556 GitHub contributions in the past year, by week, language and hour" width="100%">
 </picture></p>
