@@ -7,11 +7,6 @@
 </picture></p>
 
 <p align="center">
-  <b>Work:</b>
-  <a href="https://github.com/BSSE23029/chess-go">Chess-Go</a> ·
-  <a href="https://github.com/BSSE23029/portunus">Portunus</a> ·
-  <a href="https://github.com/BSSE23029/netscope">Netscope</a>
-  <br>
   <b>Find me:</b>
   <a href="https://www.linkedin.com/in/mukarram-raza">LinkedIn</a> ·
   <a href="mailto:contact.raza.dev@gmail.com">Email</a> ·
@@ -26,5 +21,5 @@
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/activity-phone-dark.svg">
   <source media="(max-width: 600px)" srcset="assets/activity-phone-light.svg">
   <source media="(prefers-color-scheme: dark)" srcset="assets/activity-dark.svg">
-  <img src="assets/activity-light.svg" alt="3,557 GitHub contributions in the past year, by week, language and hour" width="100%">
+  <img src="assets/activity-light.svg" alt="3,558 GitHub contributions in the past year, by week, language and hour" width="100%">
 </picture></p>
