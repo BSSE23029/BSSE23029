@@ -8,15 +8,18 @@
 
 <p align="center">
   <b>Find me:</b>
+  <a href="https://www.linkedin.com/in/mukarram-raza">LinkedIn</a> ·
   <a href="mailto:contact.raza.dev@gmail.com">Email</a> ·
+  <a href="https://scholar.google.com/citations?user=0gtxh8EAAAAJ&amp;hl=en">Google Scholar</a> ·
+  <a href="https://razadev.pages.dev">Portfolio</a> ·
   <a href="https://discord.com/users/764126578971246612">Discord</a>
 </p>
 
 <p align="center"><i>Low-level enough to understand memory, high-level enough to ship products,<br>curious enough to do both at once.</i></p>
 
 <p align="center"><picture>
-  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/activity-phone-dark.28f2abbb.svg">
-  <source media="(max-width: 600px)" srcset="assets/activity-phone-light.dfbfdfbf.svg">
-  <source media="(prefers-color-scheme: dark)" srcset="assets/activity-dark.ffafff56.svg">
-  <img src="assets/activity-light.7202df57.svg" alt="3,559 GitHub contributions in the past year, by week, language and hour" width="100%">
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/activity-phone-dark.ce170bbf.svg">
+  <source media="(max-width: 600px)" srcset="assets/activity-phone-light.8467e4b4.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/activity-dark.619a8373.svg">
+  <img src="assets/activity-light.50cefcd6.svg" alt="3,560 GitHub contributions in the past year, by week, language and hour" width="100%">
 </picture></p>
