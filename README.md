@@ -24,7 +24,7 @@
 
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/activity-dark.svg">
-  <img src="assets/activity-light.svg" alt="3,548 GitHub contributions in the past year, by week, language and hour" width="100%">
+  <img src="assets/activity-light.svg" alt="3,549 GitHub contributions in the past year, by week, language and hour" width="100%">
 </picture></p>
 
 <p align="center"><picture>
