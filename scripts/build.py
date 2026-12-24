@@ -25,7 +25,7 @@ FIRST_COMMIT = dt.date(2023, 10, 30)  # first commit on GitHub, in PF-Project_Re
 LINE = "Low-level enough to understand memory, high-level enough to ship products,<br>curious enough to do both at once."
 EMAIL = "contact.raza.dev@gmail.com"
 DISCORD = "https://discord.com/users/764126578971246612"  # mukarram.raza
-# Projects: the first three pinned repos win. With no pins, KEEP plus the most active described repos.
+# Projects: three pinned repos, KEEP ones first, then in pin order. With no pins, KEEP plus the most active described repos.
 KEEP = ["chess-go", "portunus", "netscope"]
 SKIP = {LOGIN, "Quran"}
 LABELS = {"VGG16-Transfer-Learning": "TB Classifier", "aws_url_shortner": "URL Shortener"}
@@ -105,7 +105,8 @@ def fetch_repos(user_id, since):
 
 def pick_projects(repos, pinned, count=3):
     known = {r["name"]: r for r in repos}
-    chosen = [known[n] for n in pinned if n in known][:count]
+    featured = sorted(pinned, key=lambda n: KEEP.index(n) if n in KEEP else len(KEEP))
+    chosen = [known[n] for n in featured if n in known][:count]
     if not chosen:
         chosen = [known[n] for n in KEEP if n in known and known[n]["description"]]
         rest = [r for r in repos if r["description"] and r["name"] not in SKIP and r not in chosen]
@@ -303,7 +304,7 @@ def uptime(today):
 def about(d):
     return [("Role", d["role"]), ("Focus", "Learning systems, backend and ML"), ("OS", "macOS, Linux"),
             ("Uptime", uptime(dt.datetime.now(TZ).date())), ("IDE", " ".join(["VS Code", d["vscode"]]).strip()),
-            ("Hobbies.Software", "Go that plays chess, RISC-V for fun")]
+            ("Hobbies.Software", "Losing to my own chess engine")]
 
 
 def shorten(s, room):
@@ -349,7 +350,7 @@ def phone_profile(d, c):
     y = 118
     for k, v in about(d):
         y += 22
-        out += phone_leader(y, k.split(".")[0], v.replace("Go that plays chess", "Go chess"), c)
+        out += phone_leader(y, k.split(".")[0], v, c)
     y += 36
     out += phone_heading(y, "What I build", c)
     for area, _, tech in d["craft"]:
