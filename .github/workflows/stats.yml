@@ -2,8 +2,13 @@ name: Refresh profile cards
 
 on:
   schedule:
-    - cron: "10 19 * * *" # 00:10 in UTC+5
+    - cron: "10 1,7,13,19 * * *" # every 6 hours, including 00:10 in UTC+5
+  push:
+    branches: [main]
+    paths: ["scripts/build.py", ".github/workflows/stats.yml"]
   workflow_dispatch:
+
+concurrency: refresh
 
 permissions:
   contents: write
