@@ -20,7 +20,7 @@ THEMES = {
     "light": dict(bg="#f6f8fa", ink="#1f2328", mut="#59636e", dot="#b7bfc8", acc="#1a7f37", bar="#2da44e", bd="#d1d9e0"),
 }
 # Identity: the only hand-written text. Everything else comes from GitHub.
-NAME = "Muhammad Mukarram Raza"
+NAME = "Mukarram Raza"
 MOTTO = "Dreamed. Coded. Shipped."
 FIRST_COMMIT = dt.date(2023, 10, 30)  # first commit on GitHub, in PF-Project_Real-Estate
 LINE = "Low-level enough to understand memory, high-level enough to ship products,<br>curious enough to do both at once."
