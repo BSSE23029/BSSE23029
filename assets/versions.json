@@ -1,5 +1,15 @@
 [
  [
+  "assets/activity-dark.3ef409c0.svg",
+  "assets/activity-light.037062ee.svg",
+  "assets/activity-phone-dark.d09f743e.svg",
+  "assets/activity-phone-light.09ce0ea5.svg",
+  "assets/profile-dark.fcd911f8.svg",
+  "assets/profile-light.453c848b.svg",
+  "assets/profile-phone-dark.eaa6e3c7.svg",
+  "assets/profile-phone-light.3e2632d3.svg"
+ ],
+ [
   "assets/activity-dark.9da91cd5.svg",
   "assets/activity-light.34d0e407.svg",
   "assets/activity-phone-dark.53cedaac.svg",
@@ -34,16 +44,6 @@
   "assets/activity-light.6b1492df.svg",
   "assets/activity-phone-dark.649a2012.svg",
   "assets/activity-phone-light.955a8ff5.svg",
-  "assets/profile-dark.33d368f1.svg",
-  "assets/profile-light.b151ba33.svg",
-  "assets/profile-phone-dark.ef269821.svg",
-  "assets/profile-phone-light.0296047f.svg"
- ],
- [
-  "assets/activity-dark.73ec28b5.svg",
-  "assets/activity-light.c75c4b49.svg",
-  "assets/activity-phone-dark.d80b9f6c.svg",
-  "assets/activity-phone-light.b434a4b2.svg",
   "assets/profile-dark.33d368f1.svg",
   "assets/profile-light.b151ba33.svg",
   "assets/profile-phone-dark.ef269821.svg",
