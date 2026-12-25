@@ -7,10 +7,10 @@
 </picture></p>
 
 <p align="center"><picture>
-  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/profile-phone-dark.eaa6e3c7.svg">
-  <source media="(max-width: 600px)" srcset="assets/profile-phone-light.3e2632d3.svg">
-  <source media="(prefers-color-scheme: dark)" srcset="assets/profile-dark.fcd911f8.svg">
-  <img src="assets/profile-light.453c848b.svg" alt="Mukarram Raza. Role: Software Engineer. Focus: Learning systems, backend and ML. OS: macOS, Linux. Uptime: 3 years, 1 month, 25 days. IDE: VS Code 1.151.1. Hobbies.Software: Losing to my own chess engine. I build: Systems, Engines and protocols in Rust, Go, C++; Databases, Schema to query in SQL, Redis, MongoDB; Web, Front to back in JavaScript, TypeScript, React; Mobile, Screen to server in Flutter, React Native; AI, Models on real data with Python, LangChain, PyTorch; Cloud, Containers to serverless on Docker, AWS, Kubernetes" width="780">
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/profile-phone-dark.7a989fdf.svg">
+  <source media="(max-width: 600px)" srcset="assets/profile-phone-light.e37da9c8.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/profile-dark.062d0de2.svg">
+  <img src="assets/profile-light.234c6cec.svg" alt="Mukarram Raza. Role: Software Engineer. Focus: Learning systems, backend and ML. OS: macOS, Linux. Uptime: 3 years, 1 month, 26 days. IDE: VS Code 1.151.1. Hobbies.Software: Losing to my own chess engine. I build: Systems, Engines and protocols in Rust, Go, C++; Databases, Schema to query in SQL, Redis, MongoDB; Web, Front to back in JavaScript, TypeScript, React; Mobile, Screen to server in Flutter, React Native; AI, Models on real data with Python, LangChain, PyTorch; Cloud, Containers to serverless on Docker, AWS, Kubernetes" width="780">
 </picture></p>
 
 <p align="center">
